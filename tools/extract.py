@@ -10,10 +10,15 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from auto_edit import agents  # noqa: E402  -- needs the repo root on sys.path
 
 # Whisper import com aviso amigável se não estiver instalado
 try:
@@ -42,8 +47,28 @@ SILENCE_DB = -120.0        # sentinela para silêncio total
 
 
 def _load_pipeline(workspace: Path) -> dict:
-    import json as _json
-    return _json.loads((workspace / "pipeline.json").read_text())
+    # utf-8 always: on Windows the default is cp1252 and a context with an
+    # accent ("edição") stops the stage before Whisper even starts.
+    return json.loads((workspace / "pipeline.json").read_text(encoding="utf-8"))
+
+
+def _json_object(text: str) -> dict[str, Any]:
+    """The JSON object in an agent's answer: bare, in ``` fences or with
+    words around it."""
+    cleaned = text.strip()
+    fenced = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned)
+    if fenced:
+        cleaned = fenced.group(1).strip()
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start == -1 or end <= start:
+            raise
+        data = json.loads(cleaned[start : end + 1])
+    if not isinstance(data, dict):
+        raise TypeError("a resposta não é um objeto JSON")
+    return data
 
 
 def extract(workspace: Path) -> None:
@@ -74,7 +99,7 @@ def extract(workspace: Path) -> None:
     words, segments = _transcribe(audio_path, model_name, language, context)
     print(f"[extract] Words: {len(words)}, Segments: {len(segments)}")
 
-    # 5. Correção da transcrição com Claude (corrige alucinações e erros do Whisper)
+    # 5. Correção da transcrição com o agente escolhido (corrige alucinações e erros do Whisper)
     words, segments = _correct_transcription(words, segments, context, language)
 
     # 6. Montar transcription.json
@@ -108,7 +133,7 @@ def _extract_audio(video: Path, out: Path) -> None:
         "-vn",                # sem vídeo
         str(out),
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         print(result.stderr, file=sys.stderr)
         raise RuntimeError(f"FFmpeg failed extracting audio from {video}")
@@ -122,7 +147,7 @@ def _get_duration(audio: Path) -> float:
         "-of", "default=noprint_wrappers=1:nokey=1",
         str(audio),
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
     return float(result.stdout.strip())
 
 
@@ -254,7 +279,7 @@ def _correct_transcription(
     language: str,
 ) -> tuple[list[dict], list[dict]]:
     """
-    Passa a transcrição pelo Claude para corrigir alucinações e erros do Whisper.
+    Passa a transcrição pelo agente escolhido nas Configurações para corrigir alucinações e erros do Whisper.
     Preserva todos os timestamps — só o texto das palavras é corrigido.
     Retorna (words, segments) corrigidos. Em caso de falha, retorna os originais.
     """
@@ -264,7 +289,7 @@ def _correct_transcription(
     # Monta texto completo a partir dos segmentos para o prompt
     full_text = " ".join(seg["text"] for seg in segments)
 
-    # Envia ao Claude uma lista indexada de palavras para corrigir
+    # Envia ao agente uma lista indexada de palavras para corrigir
     word_list = "\n".join(f"{i}: {w['word']}" for i, w in enumerate(words))
 
     prompt = f"""Você é um revisor de transcrições de vídeo em {language}.
@@ -295,37 +320,28 @@ REGRAS — leia com atenção:
 8. Se não houver nada a corrigir com certeza, retorne {{"corrections": []}}
 9. Retorne SOMENTE o JSON, sem explicações"""
 
+    timeout = int(os.environ.get("AUTO_EDIT_CORRECTION_TIMEOUT", "240"))
     try:
-        print("[extract] Sending transcription to Claude for correction...")
-        # Prompt on stdin, not argv: it carries the whole transcript, which is
-        # past the 32KB command-line limit on Windows. The timeout has to clear
-        # the CLI's own cold start (~30s) plus the correction itself, or the
-        # step always "times out" and the raw Whisper text silently survives.
-        result = subprocess.run(
-            ["claude", "-p"],
-            input=prompt,
-            capture_output=True,
-            text=True,
-            timeout=int(os.environ.get("AUTO_EDIT_CORRECTION_TIMEOUT", "240")),
-        )
-        if result.returncode != 0:
-            print("[extract] Claude correction skipped (non-zero exit)", file=sys.stderr)
-            return words, segments
+        print("[extract] Sending transcription to the agent for correction...")
+        # The agent chosen in Settings (then the fallback), like every other
+        # AI step: not a hard-coded `claude`, which isn't there for someone who
+        # picked Antigravity, Codex or Ollama. The prompt goes on stdin (the
+        # whole transcript is past Windows' 32KB command line) and the answer
+        # is read as UTF-8. The timeout has to clear the CLI's own cold start
+        # (~30s) plus the correction itself.
+        answer = agents.complete(prompt, timeout=timeout)
+    except (agents.AgentError, OSError) as e:
+        print(f"[extract] correction skipped ({e}) — using raw Whisper output.", file=sys.stderr)
+        return words, segments
 
-        output = result.stdout.strip()
-
-        # Strip markdown fences if present
-        if "```" in output:
-            import re
-            match = re.search(r"```(?:json)?\s*([\s\S]*?)```", output)
-            if match:
-                output = match.group(1).strip()
-
-        data = json.loads(output)
-        corrections: list[dict] = data.get("corrections", [])
+    try:
+        data = _json_object(answer)
+        corrections = data.get("corrections", [])
+        if not isinstance(corrections, list):
+            raise TypeError("'corrections' não é uma lista")
 
         if not corrections:
-            print("[extract] Claude correction: no changes needed.")
+            print("[extract] correction: no changes needed.")
             return words, segments
 
         # Safety filters — reject suspicious corrections before applying
@@ -362,7 +378,7 @@ REGRAS — leia com atenção:
             validated.append(c)
 
         if not validated:
-            print("[extract] Claude correction: all suggestions rejected by safety filters.")
+            print("[extract] correction: all suggestions rejected by safety filters.")
             return words, segments
 
         # Apply validated corrections to words list
@@ -388,14 +404,11 @@ REGRAS — leia com atenção:
                 "words": seg_words,
             })
 
-        print(f"[extract] Claude correction: {len(corrections)} word(s) fixed.")
+        print(f"[extract] correction: {len(validated)} word(s) fixed.")
         return corrected_words, corrected_segments
 
-    except subprocess.TimeoutExpired:
-        print("[extract] Claude correction timed out — using raw Whisper output.", file=sys.stderr)
-        return words, segments
-    except (json.JSONDecodeError, KeyError, TypeError) as e:
-        print(f"[extract] Claude correction parse error ({e}) — using raw Whisper output.", file=sys.stderr)
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
+        print(f"[extract] correction parse error ({e}) — using raw Whisper output.", file=sys.stderr)
         return words, segments
 
 
