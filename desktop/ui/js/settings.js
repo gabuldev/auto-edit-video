@@ -182,6 +182,25 @@ function renderForm() {
   el("cfg-whisper").value = d.whisper_model;
   el("cfg-coldopen").checked = d.cold_open;
   el("cfg-reorder").checked = d.reorder;
+  renderCuts();
+}
+
+// Cortes: seconds of air around speech and the shortest pause removed. The
+// engine clamps them too (auto_edit/cut_margins.py); the sliders hold the same limits.
+const CUT_DEFAULTS = { pad_before: 0.1, pad_after: 0.2, min_silence: 0 };
+
+function cutLabel(name, v) {
+  if (name === "min_silence" && !v) return "corta todas";
+  return `${Number(v).toFixed(2).replace(/0$/, "").replace(".", ",")} s`;
+}
+
+function renderCuts() {
+  const cuts = { ...CUT_DEFAULTS, ...(state.draft.cuts || {}) };
+  document.querySelectorAll("[data-cut]").forEach((input) => {
+    const name = input.dataset.cut;
+    input.value = cuts[name];
+    document.querySelector(`[data-cut-out="${name}"]`).textContent = cutLabel(name, cuts[name]);
+  });
 }
 
 // ── YouTube ──────────────────────────────────────────────────────────────────
@@ -427,6 +446,19 @@ function wire() {
   el("cfg-whisper").addEventListener("change", (e) => { state.draft.whisper_model = e.target.value; syncSave(); });
   el("cfg-coldopen").addEventListener("change", (e) => { state.draft.cold_open = e.target.checked; syncSave(); });
   el("cfg-reorder").addEventListener("change", (e) => { state.draft.reorder = e.target.checked; syncSave(); });
+  document.querySelectorAll("[data-cut]").forEach((input) => {
+    input.addEventListener("input", (e) => {
+      const name = e.target.dataset.cut;
+      state.draft.cuts = { ...CUT_DEFAULTS, ...(state.draft.cuts || {}), [name]: Number(e.target.value) };
+      document.querySelector(`[data-cut-out="${name}"]`).textContent = cutLabel(name, state.draft.cuts[name]);
+      syncSave();
+    });
+  });
+  el("cfg-cuts-reset").addEventListener("click", () => {
+    state.draft.cuts = { ...CUT_DEFAULTS };
+    renderCuts();
+    syncSave();
+  });
   el("btn-ollama-pull").addEventListener("click", async () => {
     const model = el("cfg-ollama-pull-model").value.trim() || "qwen2.5:7b";
     try { await api.pullOllama(model); } catch (err) { setError(String(err.message || err)); }

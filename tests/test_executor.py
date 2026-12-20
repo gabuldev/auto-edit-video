@@ -162,7 +162,8 @@ class TestBuildKeepIntervals:
         intervals = _build_keep_intervals(plan, 60.0)
         assert len(intervals) == 2
 
-    def test_filters_subframe_intervals(self):
+    def test_filters_subframe_intervals(self, monkeypatch):
+        monkeypatch.setenv("AUTO_EDIT_START_PADDING", "0")
         # All segments so small that even after END_PADDING they remain sub-frame
         # Use cuts that leave only a tiny gap (< MIN_INTERVAL_DURATION)
         # Use cuts to create a tiny kept interval where padding doesn't help.

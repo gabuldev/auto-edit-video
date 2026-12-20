@@ -16,6 +16,7 @@ from pathlib import Path
 
 from auto_edit import agents
 from auto_edit import config as cfg
+from auto_edit import cut_margins
 
 FILE_NAME = "settings.json"
 WHISPER_MODELS = ("tiny", "base", "small", "medium", "large")
@@ -34,6 +35,9 @@ DEFAULTS: dict = {
     "overlays_dir": None,
     "cold_open": True,
     "reorder": True,
+    # Seconds of air the cut leaves around speech, and the shortest pause it
+    # removes (Configurações → Cortes). Ranges in auto_edit.cut_margins.
+    "cuts": {name: spec[1] for name, spec in cut_margins.LIMITS.items()},
     # What the overlays show (lower third). No name → the YouTube channel's.
     # The logo is set through the API (it copies the image under the home).
     "brand": {"name": None, "handle": None, "logo": None, "logo_bg": None},
@@ -118,11 +122,25 @@ def validate(data: dict) -> dict:
     merged["verified_agent"] = agents.normalize(verified) if verified else None
     merged["cold_open"] = bool(merged["cold_open"])
     merged["reorder"] = bool(merged["reorder"])
+    merged["cuts"] = _validate_cuts(merged.get("cuts"))
     merged["language"] = (merged.get("language") or "pt").strip() or "pt"
     merged["brand"] = _validate_brand(merged.get("brand"))
     style = merged.get("style")
     merged["style"] = style if isinstance(style, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", style) else "padrao"
     return merged
+
+
+def _validate_cuts(cuts) -> dict:
+    cuts = cuts if isinstance(cuts, dict) else {}
+    out = {}
+    for name, (_, default, low, high) in cut_margins.LIMITS.items():
+        value = cuts.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise SettingsError(f"cuts.{name} precisa ser um número de segundos")
+        if not low <= value <= high:
+            raise SettingsError(f"cuts.{name} fora do limite ({low:g} a {high:g}s): {value:g}")
+        out[name] = cut_margins.clamp(name, value)
+    return out
 
 
 def _validate_brand(brand) -> dict:
@@ -182,6 +200,12 @@ def env_from_settings(base: dict | None = None) -> dict:
         value = _get(data, keys)
         if value and not env.get(var):
             env[var] = str(value)
+    # Zero is a real choice here (no margin), so these can't go through the
+    # truthiness check above.
+    cuts = data.get("cuts") if isinstance(data.get("cuts"), dict) else {}
+    for name, (var, _, _, _) in cut_margins.LIMITS.items():
+        if name in cuts and not env.get(var):
+            env[var] = str(cut_margins.clamp(name, cuts[name]))
     for name, agent in agents.AGENTS.items():
         model = (data["agent"].get("models") or {}).get(name)
         if model and not env.get(agent.model_env):

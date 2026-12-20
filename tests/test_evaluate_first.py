@@ -38,6 +38,7 @@ def test_approved_plan_moves_on_to_execute(tmp_path):
 class TestPlannedTranscript:
     def test_matches_the_cut_the_executor_will_make(self, tmp_path, monkeypatch):
         monkeypatch.setenv("AUTO_EDIT_END_PADDING", "0")
+        monkeypatch.setenv("AUTO_EDIT_START_PADDING", "0")
         words = [{"word": "um", "start": 1.0, "end": 1.5}, {"word": "cortado", "start": 12.0, "end": 13.0},
                  {"word": "dois", "start": 30.0, "end": 30.5}]
         ws = _ws(tmp_path, {"kept_segments": [{"start": 0, "end": 10}, {"start": 20, "end": 40}]}, words=words)
@@ -48,6 +49,7 @@ class TestPlannedTranscript:
 
     def test_follows_the_plans_sequence(self, tmp_path, monkeypatch):
         monkeypatch.setenv("AUTO_EDIT_END_PADDING", "0")
+        monkeypatch.setenv("AUTO_EDIT_START_PADDING", "0")
         words = [{"word": "um", "start": 1.0, "end": 1.5}, {"word": "dois", "start": 30.0, "end": 30.5}]
         ws = _ws(tmp_path, {"kept_segments": [{"start": 0, "end": 10}, {"start": 20, "end": 40}],
                             "sequence": [{"start": 20, "end": 60}, {"start": 0, "end": 20}]}, words=words)

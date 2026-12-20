@@ -913,6 +913,20 @@
           <label class="check"><input type="checkbox" id="cfg-coldopen" /><span>Cold open — abrir com o melhor momento</span></label>
           <label class="check"><input type="checkbox" id="cfg-reorder" /><span>Reordenar blocos quando ajudar a reter</span></label>
         </section>
+
+        <section class="card">
+          <div class="card-head"><div>
+            <h2>Cortes</h2>
+            <p>Se o corte está comendo o começo ou o fim das palavras, aumente as margens. Se a fala ficou picotada, aumente a pausa mínima. Vale para as próximas edições (ou ao refazer a partir do plano).</p>
+          </div></div>
+          <label class="field"><span>Margem antes da fala <b data-cut-out="pad_before"></b></span>
+            <input type="range" min="0" max="1" step="0.05" data-cut="pad_before" /></label>
+          <label class="field"><span>Margem depois da fala <b data-cut-out="pad_after"></b></span>
+            <input type="range" min="0" max="1" step="0.05" data-cut="pad_after" /></label>
+          <label class="field"><span>Pausa mínima pra cortar <b data-cut-out="min_silence"></b></span>
+            <input type="range" min="0" max="3" step="0.1" data-cut="min_silence" /></label>
+          <button class="btn" id="cfg-cuts-reset" type="button">Voltar ao padrão</button>
+        </section>
       </div>
     </main>
 

@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from auto_edit import effects, probe, sequence, snap  # noqa: E402
+from auto_edit import cut_margins, effects, probe, sequence, snap  # noqa: E402
 from auto_edit.intervals import (  # noqa: E402,F401  -- names kept for callers/tests
     MIN_INTERVAL_DURATION,
     build_keep_intervals as _build_keep_intervals,
@@ -131,7 +131,9 @@ def execute(workspace: Path) -> None:
     # Snap the first segment's start to the actual audio onset (silencedetect).
     # Without this, the LLM planner often leaves 0.3-1.0s of leading silence
     # before the speaker actually starts — devastating for Reels engagement.
-    kept_snapped = snap_start_to_audio_onset(kept, video_path)
+    kept_snapped = snap_start_to_audio_onset(
+        kept, video_path, leading_pad=max(0.08, cut_margins.pad_before())
+    )
     if kept_snapped != kept:
         old_s, _ = kept[0]
         new_s, _ = kept_snapped[0]
