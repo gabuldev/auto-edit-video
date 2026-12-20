@@ -1615,6 +1615,7 @@ class Settings {
     this.inbox,
     this.outputDir,
     this.style,
+    this.cuts,
   });
 
   final String? language;
@@ -1628,6 +1629,7 @@ class Settings {
   final String? inbox;
   final String? outputDir;
   final String? style;
+  final SettingsCuts? cuts;
 
   factory Settings.fromJson(Map<String, Object?> json) => Settings(
     language: json['language'] == null ? null : json['language'] as String,
@@ -1653,6 +1655,9 @@ class Settings {
     inbox: json['inbox'] == null ? null : json['inbox'] as String,
     outputDir: json['output_dir'] == null ? null : json['output_dir'] as String,
     style: json['style'] == null ? null : json['style'] as String,
+    cuts: json['cuts'] == null
+        ? null
+        : SettingsCuts.fromJson((json['cuts'] as Map).cast<String, Object?>()),
   );
 
   Map<String, Object?> toJson() => {
@@ -1667,6 +1672,39 @@ class Settings {
     if (inbox != null) 'inbox': inbox!,
     if (outputDir != null) 'output_dir': outputDir!,
     if (style != null) 'style': style!,
+    if (cuts != null) 'cuts': cuts!.toJson(),
+  };
+}
+
+/// Seconds of air the cut leaves around speech (auto_edit/cut_margins.py)
+class SettingsCuts {
+  const SettingsCuts({this.padBefore, this.padAfter, this.minSilence});
+
+  /// Kept before each segment start (default 0.1)
+  final double? padBefore;
+
+  /// Kept after each segment end, while still audible (default 0.2)
+  final double? padAfter;
+
+  /// Pauses shorter than this stay in the video (0: cut every pause)
+  final double? minSilence;
+
+  factory SettingsCuts.fromJson(Map<String, Object?> json) => SettingsCuts(
+    padBefore: json['pad_before'] == null
+        ? null
+        : (json['pad_before'] as num).toDouble(),
+    padAfter: json['pad_after'] == null
+        ? null
+        : (json['pad_after'] as num).toDouble(),
+    minSilence: json['min_silence'] == null
+        ? null
+        : (json['min_silence'] as num).toDouble(),
+  );
+
+  Map<String, Object?> toJson() => {
+    if (padBefore != null) 'pad_before': padBefore!,
+    if (padAfter != null) 'pad_after': padAfter!,
+    if (minSilence != null) 'min_silence': minSilence!,
   };
 }
 

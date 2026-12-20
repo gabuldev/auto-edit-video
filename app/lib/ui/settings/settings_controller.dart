@@ -38,6 +38,12 @@ class SettingsController extends ChangeNotifier {
   String whisperModel = 'small';
   bool coldOpen = true;
   bool reorder = true;
+
+  /// Cortes: seconds of air around speech and the shortest pause removed.
+  /// The engine holds the same limits (auto_edit/cut_margins.py).
+  static const cutDefaults = {'pad_before': 0.1, 'pad_after': 0.2, 'min_silence': 0.0};
+  static const cutLimits = {'pad_before': 1.0, 'pad_after': 1.0, 'min_silence': 3.0};
+  Map<String, double> cuts = {...cutDefaults};
   String _saved = '';
 
   // ── agents, folders, YouTube ──────────────────────────────────────────────
@@ -63,6 +69,7 @@ class SettingsController extends ChangeNotifier {
     'whisper_model': whisperModel,
     'cold_open': coldOpen,
     'reorder': reorder,
+    'cuts': cuts,
   };
 
   bool get dirty => jsonEncode(_body) != _saved;
@@ -76,6 +83,11 @@ class SettingsController extends ChangeNotifier {
     whisperModel = s.whisperModel ?? 'small';
     coldOpen = s.coldOpen ?? true;
     reorder = s.reorder ?? true;
+    cuts = {
+      'pad_before': s.cuts?.padBefore ?? cutDefaults['pad_before']!,
+      'pad_after': s.cuts?.padAfter ?? cutDefaults['pad_after']!,
+      'min_silence': s.cuts?.minSilence ?? cutDefaults['min_silence']!,
+    };
     _saved = jsonEncode(_body);
   }
 
@@ -116,6 +128,9 @@ class SettingsController extends ChangeNotifier {
   void setWhisperModel(String v) => _set(() => whisperModel = v);
   void setColdOpen(bool v) => _set(() => coldOpen = v);
   void setReorder(bool v) => _set(() => reorder = v);
+  void setCut(String name, double v) =>
+      _set(() => cuts = {...cuts, name: (v * 100).roundToDouble() / 100});
+  void resetCuts() => _set(() => cuts = {...cutDefaults});
 
   void _set(void Function() change) {
     change();

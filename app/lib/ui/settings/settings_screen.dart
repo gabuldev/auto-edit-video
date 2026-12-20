@@ -90,6 +90,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _AgentsCard(c: c),
           if (c.agentNamed('ollama') != null) _OllamaCard(c: c),
           if (c.loaded) _DefaultsCard(c: c),
+          if (c.loaded) _CutsCard(c: c),
           // Only the engine's own machine manages the network access.
           if (_isLocal(widget.client)) LanCard(client: widget.client),
           if (widget.status != null) EngineCard(status: widget.status!, client: widget.client),
@@ -997,6 +998,71 @@ class _DefaultsCard extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: const Text('Reordenar blocos quando ajudar a reter', style: TextStyle(fontSize: 13.5)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Cortes: when the cut eats the start or the end of words, or the speech
+/// sounds chopped. Same limits as the engine (auto_edit/cut_margins.py).
+class _CutsCard extends StatelessWidget {
+  const _CutsCard({required this.c});
+  final SettingsController c;
+
+  static String _label(String name, double v) {
+    if (name == 'min_silence' && v == 0) return 'corta todas';
+    return '${v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '').replaceAll('.', ',')} s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget slider(String name, String label, double step) {
+      final max = SettingsController.cutLimits[name]!;
+      final value = (c.cuts[name] ?? 0).clamp(0.0, max);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text.rich(
+              TextSpan(
+                text: '$label  ',
+                style: const TextStyle(fontSize: 13, color: Tokens.dim),
+                children: [
+                  TextSpan(
+                    text: _label(name, value),
+                    style: const TextStyle(fontWeight: FontWeight.w600, color: Tokens.text),
+                  ),
+                ],
+              ),
+            ),
+            Slider(
+              value: value,
+              max: max,
+              divisions: (max / step).round(),
+              label: _label(name, value),
+              onChanged: (v) => c.setCut(name, v),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Panel(
+      title: 'Cortes',
+      subtitle: const Text(
+        'Se o corte está comendo o começo ou o fim das palavras, aumente as margens. '
+        'Se a fala ficou picotada, aumente a pausa mínima. Vale para as próximas edições '
+        '(ou ao refazer a partir do plano).',
+      ),
+      children: [
+        slider('pad_before', 'Margem antes da fala', 0.05),
+        slider('pad_after', 'Margem depois da fala', 0.05),
+        slider('min_silence', 'Pausa mínima pra cortar', 0.1),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(onPressed: c.resetCuts, child: const Text('Voltar ao padrão')),
         ),
       ],
     );

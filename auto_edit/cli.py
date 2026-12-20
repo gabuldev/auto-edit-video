@@ -1269,7 +1269,9 @@ Whisper   Claude  Claude   FFmpeg   FFmpeg    FFmpeg    Claude     Claude
 |-----|---------|-------------|
 | `AUTO_EDIT_LLM` | `claude` | Primary CLI for agent stages |
 | `AUTO_EDIT_LLM_FALLBACK` | — | Fallback CLI if primary fails |
-| `AUTO_EDIT_END_PADDING` | `0.2` | Seconds added to end of each kept segment |
+| `AUTO_EDIT_START_PADDING` | `0.1` | Seconds kept before each segment start (0–1) |
+| `AUTO_EDIT_END_PADDING` | `0.2` | Seconds added to end of each kept segment (0–1) |
+| `AUTO_EDIT_MIN_SILENCE` | `0` | Silence cuts shorter than this are left in (0–3) |
 | `AUTO_EDIT_LANGUAGE` | `pt` | Audio language for transcription |
 | `GEMINI_API_KEY` | — | API key for Gemini text correction |
 

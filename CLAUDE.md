@@ -141,7 +141,8 @@ decrescente e marca os candidatos que se sobrepõem.
 | `AUTO_EDIT_OLLAMA_CTX` | `32768` | Janela de contexto do modelo local. Com Ollama como principal, plan e overlay recebem a transcrição compacta em linhas (`auto_edit/runner.py`, `_compact_transcript`; long de 10 min ≈ 18k tokens); prompt maior que a janela é recusado (cai no fallback, se houver), nunca truncado |
 | `AUTO_EDIT_LLM_FALLBACK` | — | CLI fallback se primário falhar |
 | `AUTO_EDIT_HEARTBEAT_SEC` | `15` | De quanto em quanto tempo o `ralph.sh` loga `<stage>: aguardando <agente> responder… 1min30s` enquanto o agente roda (o app mostra; sem isso, um modelo local de minutos parece travado). O Ollama ainda loga quantos tokens já escreveu. Resposta que copia ≥2 textos do exemplo do prompt (`runner.copied_example`) é recusada como JSON inválido |
-| `AUTO_EDIT_END_PADDING` | `0.2` | Segundos adicionados ao final de cada segmento mantido |
+| `AUTO_EDIT_START_PADDING` / `AUTO_EDIT_END_PADDING` | `0.1` / `0.2` | Margem (s) antes do início e depois do fim de cada segmento mantido, pra o corte não comer a palavra (o fim só enquanto ainda há som). Limite 0–1s (`auto_edit/cut_margins.py`). App: Configurações → Cortes (`cuts` no settings) |
+| `AUTO_EDIT_MIN_SILENCE` | `0` | Pausas de silêncio mais curtas que isso ficam no vídeo (fala menos picotada); filler/repetição sai igual. Limite 0–3s, aplicado no `snap` |
 | `AUTO_EDIT_LANGUAGE` | `pt` | Idioma do áudio para transcrição |
 | `AUTO_EDIT_HOME` | `~/.auto-edit` | Diretório de profile + plans (fora do repo) |
 | `AUTO_EDIT_INBOX` | — | Pasta das gravações: onde o seletor de vídeos do app abre (sem ela: `workspace/input`, criada ao subir o motor junto com `workspace/output`) e a pasta padrão pra `auto-edit plan ingest` |

@@ -65,7 +65,7 @@ void main() {
       final put = engine.settingsPuts.single;
       expect((put['agent'] as Map)['primary'], 'cursor');
       // Only what this screen edits: verified_agent, the brand and the style change elsewhere.
-      expect(put.keys, unorderedEquals(['agent', 'language', 'whisper_model', 'cold_open', 'reorder']));
+      expect(put.keys, unorderedEquals(['agent', 'language', 'whisper_model', 'cold_open', 'reorder', 'cuts']));
       expect(find.text('Salvo'), findsOneWidget);
     });
 
@@ -173,6 +173,20 @@ void main() {
       await tester.tap(find.text('Cold open — abrir com o melhor momento'));
       await settle(tester);
       expect(engine.settingsPuts.last['cold_open'], isFalse);
+    });
+
+    testWidgets('Cortes: a margin dragged is saved, Voltar ao padrão restores it', (tester) async {
+      await open(tester);
+      expect(find.text('Margem antes da fala  0,1 s'), findsOneWidget);
+      await tester.drag(find.byType(Slider).first, const Offset(120, 0));
+      await settle(tester);
+      final cuts = engine.settingsPuts.last['cuts'] as Map;
+      expect(cuts['pad_before'] as num, greaterThan(0.1));
+      expect(cuts['pad_before'] as num, lessThanOrEqualTo(1.0));
+      expect(cuts['pad_after'], 0.2);
+      await tester.tap(find.text('Voltar ao padrão'));
+      await settle(tester);
+      expect(engine.settingsPuts.last['cuts'], {'pad_before': 0.1, 'pad_after': 0.2, 'min_silence': 0.0});
     });
   });
 

@@ -9,7 +9,6 @@ Usage: python tools/captioner.py <workspace_dir>
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -84,9 +83,10 @@ def _build_kept_intervals(
 ) -> list[tuple[float, float]]:
     """Build (start, end) kept intervals from reviewed_plan, inverting cuts if needed.
     Applies the same END_PADDING as executor.py so timestamps match the actual edited video."""
-    from auto_edit import snap  # same padding rule as the executor
+    from auto_edit import cut_margins, snap  # same padding rule as the executor
 
-    end_padding = float(os.environ.get("AUTO_EDIT_END_PADDING", "0.2"))
+    start_padding = cut_margins.pad_before()
+    end_padding = cut_margins.pad_after()
     threshold = snap.silence_threshold_db(energy_db or [])
     segs = reviewed_plan.get("kept_segments", [])
     if not segs:
@@ -105,7 +105,7 @@ def _build_kept_intervals(
     # Apply end_padding and clamp, matching executor._build_keep_intervals
     padded: list[tuple[float, float]] = []
     for s in segs:
-        start = max(0.0, float(s["start"]))
+        start = max(0.0, float(s["start"]) - start_padding)
         raw_end = float(s["end"])
         pad = snap.audible_tail(raw_end, end_padding, energy_db or [], resolution, threshold)
         end = min(duration, raw_end + pad)

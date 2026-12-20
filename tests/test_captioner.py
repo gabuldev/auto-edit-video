@@ -58,8 +58,9 @@ class TestRemap:
 
 @pytest.fixture(autouse=True)
 def _zero_end_padding(monkeypatch):
-    """Disable end-padding so interval tests use exact boundary values."""
+    """Disable the cut margins so interval tests use exact boundary values."""
     monkeypatch.setenv("AUTO_EDIT_END_PADDING", "0")
+    monkeypatch.setenv("AUTO_EDIT_START_PADDING", "0")
 
 
 class TestBuildKeptIntervals:

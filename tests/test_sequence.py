@@ -141,9 +141,10 @@ def test_executor_writes_the_playback_order(tmp_path, monkeypatch):
         "sequence": [{"start": 25, "end": 30, "role": "teaser"}, {"start": 0, "end": 60}],
     }))
     monkeypatch.setenv("AUTO_EDIT_END_PADDING", "0")
+    monkeypatch.setenv("AUTO_EDIT_START_PADDING", "0")
     monkeypatch.setattr(executor, "_get_duration", lambda v: 60.0)
     monkeypatch.setattr(snap, "load_energy_map", lambda w: ([], 0.0))
-    monkeypatch.setattr(executor, "snap_start_to_audio_onset", lambda iv, v: iv)
+    monkeypatch.setattr(executor, "snap_start_to_audio_onset", lambda iv, v, **kw: iv)
     cut = {}
     monkeypatch.setattr(executor, "_run_ffmpeg_cuts", lambda v, iv, out, reframe=None: cut.setdefault("iv", iv))
 

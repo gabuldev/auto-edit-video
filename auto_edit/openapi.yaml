@@ -3,7 +3,7 @@ info:
   title: auto-edit engine API
   # Bump the minor for an addition (new route, new optional field), the major
   # for a change a client already in the hands of people would break on.
-  version: "1.6.0"
+  version: "1.7.0"
   description: |
     The local API of the auto-edit engine (`auto-edit serve`, `auto_edit/api.py`).
     Every frontend (the desktop app, the phone as a remote, the cloud) talks to
@@ -2097,6 +2097,15 @@ components:
         inbox: {type: [string, "null"]}
         output_dir: {type: [string, "null"]}
         style: {type: [string, "null"]}
+        cuts: {$ref: "#/components/schemas/SettingsCuts"}
+
+    SettingsCuts:
+      type: object
+      description: "Seconds of air the cut leaves around speech (auto_edit/cut_margins.py)"
+      properties:
+        pad_before: {type: number, minimum: 0, maximum: 1, description: "Kept before each segment start (default 0.1)"}
+        pad_after: {type: number, minimum: 0, maximum: 1, description: "Kept after each segment end, while still audible (default 0.2)"}
+        min_silence: {type: number, minimum: 0, maximum: 3, description: "Pauses shorter than this stay in the video (0: cut every pause)"}
 
     AgentStatus:
       type: object

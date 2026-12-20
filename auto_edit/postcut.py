@@ -14,7 +14,6 @@ Run as: python -m auto_edit.postcut <workspace>
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -40,12 +39,15 @@ def load_intervals(workspace: Path, duration: float) -> list[tuple[float, float]
     plan_file = workspace / "reviewed_plan.json"
     if not plan_file.exists():
         return []
-    padding = float(os.environ.get("AUTO_EDIT_END_PADDING", "0.2"))
+    from auto_edit import cut_margins
+
+    before, padding = cut_margins.pad_before(), cut_margins.pad_after()
     plan = json.loads(plan_file.read_text(encoding="utf-8"))
     intervals = []
     for seg in plan.get("kept_segments") or []:
         try:
-            start, end = float(seg["start"]), min(duration, float(seg["end"]) + padding)
+            start = max(0.0, float(seg["start"]) - before)
+            end = min(duration, float(seg["end"]) + padding)
         except (KeyError, TypeError, ValueError):
             continue
         if end > start:

@@ -513,6 +513,35 @@ def _best_summary(segment: dict, previous: list[dict]) -> str | None:
     return best
 
 
+def keep_short_pauses(
+    cuts: list[dict], min_silence: float | None = None
+) -> tuple[list[dict], list[str]]:
+    """Leave pauses shorter than `min_silence` in the video.
+
+    A planner that removes every 0.3s breath makes the speech sound chopped
+    and runs one word into the next. Only plain silence cuts are kept back:
+    a filler, a repeat or a dropped block is content and goes regardless of
+    how short it is. None → the user's setting (`cut_margins`).
+    """
+    if min_silence is None:
+        from auto_edit import cut_margins
+
+        min_silence = cut_margins.min_silence()
+    if min_silence <= 0:
+        return cuts, []
+    kept, notes = [], []
+    for cut in cuts:
+        length = float(cut["end"]) - float(cut["start"])
+        if (cut.get("type") or "silence") == "silence" and length < min_silence - EPS:
+            notes.append(
+                f"kept pause {float(cut['start']):.2f}-{float(cut['end']):.2f}s "
+                f"({length:.2f}s, shorter than the {min_silence:.2f}s minimum)"
+            )
+            continue
+        kept.append(cut)
+    return kept, notes
+
+
 def snap_plan(
     plan: dict,
     words: list[dict],
@@ -522,6 +551,7 @@ def snap_plan(
     resolution: float = 0.0,
     energy_db_fine: list[float] | None = None,
     fine_resolution: float = 0.0,
+    min_silence: float | None = None,
 ) -> tuple[dict, list[str]]:
     # The fine map resolves sub-second pauses; the coarse one smears the speech
     # on either side into them and reads a 0.3s beat as loud.
@@ -542,6 +572,8 @@ def snap_plan(
     notes += orphan_notes + repeat_notes + residue_notes
 
     cuts = _merge_overlaps(cuts)
+    cuts, pause_notes = keep_short_pauses(cuts, min_silence)
+    notes += pause_notes
 
     result = dict(plan)
     result["cuts"] = cuts
