@@ -5,6 +5,7 @@ import * as api from "./api.js";
 import { el, escapeHtml, releaseMedia, humanSize, setEngine } from "./shell.js";
 import { go, previousPath } from "./router.js";
 import { mountPublish, unmountPublish } from "./publish.js";
+import { mountPublishInstagram, unmountPublishInstagram } from "./publish-ig.js";
 import { mountCaptionAdjust, unmountCaptionAdjust } from "./caption-adjust.js";
 import { mountRetention } from "./retention.js";
 
@@ -239,10 +240,12 @@ export default {
     el("btn-res-shorts").hidden = true;
     load(id);
     mountPublish(id);
+    mountPublishInstagram(id);
     mountRetention(id);
   },
   unmount() {
     unmountPublish();
+    unmountPublishInstagram();
     unmountCaptionAdjust();
     releaseMedia(el("res-video"));
   },

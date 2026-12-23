@@ -3,6 +3,7 @@
 // ~/.auto-edit/settings.json; variáveis de ambiente continuam valendo por cima.
 
 import * as api from "./api.js";
+import { mountInstagramSettings } from "./settings-ig.js";
 import { el, escapeHtml, setEngine } from "./shell.js";
 
 const MODEL_HINT = {
@@ -340,6 +341,7 @@ async function load() {
   syncSave();
   renderFolders();
   loadYoutube();
+  mountInstagramSettings();
   await loadAgents();
 }
 

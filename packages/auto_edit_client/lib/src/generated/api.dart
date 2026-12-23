@@ -7,14 +7,14 @@ import 'dart:typed_data';
 import '../transport.dart';
 import 'models.dart';
 
-/// Every operation of the engine API (contract 1.7.0).
+/// Every operation of the engine API (contract 1.8.0).
 class AutoEditApi {
   AutoEditApi(this.transport);
 
   final Transport transport;
 
   /// The `info.version` this client was generated from.
-  static const contractVersion = '1.7.0';
+  static const contractVersion = '1.8.0';
 
   /// The engine is up, and which contract it speaks
   ///
@@ -493,6 +493,70 @@ class AutoEditApi {
                 as Map)
             .cast<String, Object?>(),
       );
+
+  /// Is an Instagram professional account connected? (never the token)
+  ///
+  /// `GET /api/publish/instagram`
+  Future<InstagramAccount> instagramAccount() async =>
+      InstagramAccount.fromJson(
+        (await transport.json('GET', '/api/publish/instagram') as Map)
+            .cast<String, Object?>(),
+      );
+
+  /// Instagram Login: the 60-day token generated in the Meta app's dashboard
+  ///
+  /// `PUT /api/publish/instagram/token`
+  Future<InstagramAccount> instagramToken(InstagramTokenRequest body) async =>
+      InstagramAccount.fromJson(
+        (await transport.json(
+                  'PUT',
+                  '/api/publish/instagram/token',
+                  body: body.toJson(),
+                )
+                as Map)
+            .cast<String, Object?>(),
+      );
+
+  /// Facebook Login: app id + secret + a Graph API Explorer token, exchanged for a Page token (the secret is not kept)
+  ///
+  /// `PUT /api/publish/instagram/facebook`
+  Future<InstagramAccount> instagramFacebook(
+    InstagramFacebookRequest body,
+  ) async => InstagramAccount.fromJson(
+    (await transport.json(
+              'PUT',
+              '/api/publish/instagram/facebook',
+              body: body.toJson(),
+            )
+            as Map)
+        .cast<String, Object?>(),
+  );
+
+  /// Forget the saved Instagram connection
+  ///
+  /// `POST /api/publish/instagram/disconnect`
+  Future<InstagramAccount> instagramDisconnect() async =>
+      InstagramAccount.fromJson(
+        (await transport.json('POST', '/api/publish/instagram/disconnect')
+                as Map)
+            .cast<String, Object?>(),
+      );
+
+  /// Publish as an Instagram Reel, or a trial reel shown only to non-followers (job)
+  ///
+  /// `POST /api/videos/{video_id}/publish/instagram`
+  Future<JobStarted> publishInstagram(
+    String videoId,
+    InstagramPublishRequest body,
+  ) async => JobStarted.fromJson(
+    (await transport.json(
+              'POST',
+              '/api/videos/${Uri.encodeComponent(videoId)}/publish/instagram',
+              body: body.toJson(),
+            )
+            as Map)
+        .cast<String, Object?>(),
+  );
 
   /// Upload to YouTube with the chosen thumbnail (job)
   ///

@@ -74,7 +74,9 @@ Map<String, Object?> publishState(
   String type = 'long',
   Map<String, Object?>? acct,
   List<Object?> published = const [],
+  Map<String, Object?>? instagram,
 }) => {
+  'instagram': ?instagram,
   'id': id,
   'type': type,
   'eligible': true,
@@ -230,6 +232,97 @@ void main() {
       expect(find.text('Enviando pro YouTube…'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('Instagram: a trial reel goes with its caption, and the history shows it', (tester) async {
+      engine.results['clip'] = result('clip');
+      engine.publishes['clip'] = publishState(
+        'clip',
+        type: 'short',
+        instagram: {
+          'defaults': {'caption': 'Olha isso\n\n#dart', 'trial': 'off', 'share_to_feed': true},
+          'problem': null,
+          'limits': {'caption': 2200, 'hashtags': 30},
+          'published': <Object?>[],
+          'account': {
+            'connected': true,
+            'needs_reconnect': false,
+            'cloudflared': true,
+            'method': 'instagram',
+            'username': 'gabul.dev',
+          },
+        },
+      );
+      await open(tester, 'clip');
+      await tester.scrollUntilVisible(
+        find.text('Também no grid do perfil'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Publicar no Instagram'), findsWidgets);
+      expect(find.text('Conectado como @gabul.dev'), findsOneWidget);
+      expect(find.text('Também no grid do perfil'), findsOneWidget);
+      final trial = find.widgetWithText(
+        RadioListTile<String>,
+        'Reel de teste — só pra quem não te segue; você decide no app do Instagram se promove pro perfil',
+      );
+      await tester.ensureVisible(trial);
+      await settle(tester);
+      await tester.tap(trial);
+      await settle(tester);
+      // a trial reel is not on the grid: the checkbox goes, the note says why
+      expect(find.text('Também no grid do perfil'), findsNothing);
+      expect(find.textContaining('não aparece no seu perfil nem pros seguidores'), findsOneWidget);
+      engine.events['clip'] = [
+        {'type': 'log', 'line': 'o Instagram está baixando o vídeo…'},
+        {'type': 'progress', 'pct': 30},
+      ];
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Publicar no Instagram'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Publicar no Instagram'));
+      await settle(tester);
+      final pub = engine.requests.lastWhere((r) => r.url.path == '/api/videos/clip/publish/instagram');
+      expect(jsonDecode(pub.body), {
+        'caption': 'Olha isso\n\n#dart',
+        'trial': 'manual',
+        'share_to_feed': false,
+        'force': false,
+      });
+      expect(find.text('o Instagram está baixando o vídeo…'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('Instagram not connected: points to Configurações', (tester) async {
+      engine.results['clip'] = result('clip');
+      engine.publishes['clip'] = publishState(
+        'clip',
+        type: 'short',
+        instagram: {
+          'defaults': {'caption': '', 'trial': 'off', 'share_to_feed': true},
+          'problem': null,
+          'limits': {'caption': 2200, 'hashtags': 30},
+          'published': [
+            {
+              'media_id': 'm1',
+              'permalink': 'https://www.instagram.com/reel/x/',
+              'trial': 'auto',
+              'caption': 'Antigo',
+              'published_at': '2026-12-20T10:00:00+00:00',
+            },
+          ],
+          'account': {'connected': false, 'needs_reconnect': false, 'cloudflared': false},
+        },
+      );
+      await open(tester, 'clip');
+      await tester.scrollUntilVisible(
+        find.text('Instagram não conectado'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Instagram não conectado'), findsOneWidget);
+      expect(find.text('Reel de teste (promove sozinho)'), findsOneWidget);
+      expect(find.text('Ver no Instagram'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Abrir Configurações'), findsOneWidget);
     });
 
     testWidgets('already sent: the history, YouTube says it is public; send again asks', (tester) async {

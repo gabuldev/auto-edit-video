@@ -1230,6 +1230,7 @@ class PublishState {
     required this.limits,
     required this.published,
     required this.account,
+    this.instagram,
     this.job,
   });
 
@@ -1247,6 +1248,7 @@ class PublishState {
   final PublishStateLimits limits;
   final List<PublishStatePublishedItem> published;
   final YouTubeAccount account;
+  final InstagramState? instagram;
   final PublishStateJob? job;
 
   factory PublishState.fromJson(Map<String, Object?> json) => PublishState(
@@ -1282,6 +1284,11 @@ class PublishState {
     account: YouTubeAccount.fromJson(
       (json['account'] as Map).cast<String, Object?>(),
     ),
+    instagram: json['instagram'] == null
+        ? null
+        : InstagramState.fromJson(
+            (json['instagram'] as Map).cast<String, Object?>(),
+          ),
     job: json['job'] == null
         ? null
         : PublishStateJob.fromJson(
@@ -1304,7 +1311,167 @@ class PublishState {
     'limits': limits.toJson(),
     'published': published.map((e) => e.toJson()).toList(),
     'account': account.toJson(),
+    if (instagram != null) 'instagram': instagram!.toJson(),
     if (job != null) 'job': job!.toJson(),
+  };
+}
+
+class InstagramAccount {
+  const InstagramAccount({
+    required this.connected,
+    required this.needsReconnect,
+    this.method,
+    this.username,
+    this.page,
+    this.expiresAt,
+    required this.cloudflared,
+  });
+
+  final bool connected;
+
+  /// the Instagram Login token expired: generate another
+  final bool needsReconnect;
+  final String? method;
+  final String? username;
+
+  /// Facebook Login: the Page the Instagram is linked to
+  final String? page;
+
+  /// Instagram Login token expiry (refreshed on use); null = no expiry
+  final String? expiresAt;
+
+  /// the temporary-link tool is already here (else it downloads on the first publish)
+  final bool cloudflared;
+
+  factory InstagramAccount.fromJson(Map<String, Object?> json) =>
+      InstagramAccount(
+        connected: json['connected'] as bool,
+        needsReconnect: json['needs_reconnect'] as bool,
+        method: json['method'] == null ? null : json['method'] as String,
+        username: json['username'] == null ? null : json['username'] as String,
+        page: json['page'] == null ? null : json['page'] as String,
+        expiresAt: json['expires_at'] == null
+            ? null
+            : json['expires_at'] as String,
+        cloudflared: json['cloudflared'] as bool,
+      );
+
+  Map<String, Object?> toJson() => {
+    'connected': connected,
+    'needs_reconnect': needsReconnect,
+    if (method != null) 'method': method!,
+    if (username != null) 'username': username!,
+    if (page != null) 'page': page!,
+    if (expiresAt != null) 'expires_at': expiresAt!,
+    'cloudflared': cloudflared,
+  };
+}
+
+class InstagramState {
+  const InstagramState({
+    required this.defaults,
+    this.problem,
+    required this.limits,
+    required this.published,
+    required this.account,
+    this.job,
+  });
+
+  final InstagramStateDefaults defaults;
+
+  /// why this video can't be a Reel (size, duration)
+  final String? problem;
+  final InstagramStateLimits limits;
+  final List<InstagramStatePublishedItem> published;
+  final InstagramAccount account;
+
+  /// an Instagram publish running now (the YouTube one is the top-level job)
+  final InstagramStateJob? job;
+
+  factory InstagramState.fromJson(Map<String, Object?> json) => InstagramState(
+    defaults: InstagramStateDefaults.fromJson(
+      (json['defaults'] as Map).cast<String, Object?>(),
+    ),
+    problem: json['problem'] == null ? null : json['problem'] as String,
+    limits: InstagramStateLimits.fromJson(
+      (json['limits'] as Map).cast<String, Object?>(),
+    ),
+    published: (json['published'] as List)
+        .map(
+          (e) => InstagramStatePublishedItem.fromJson(
+            (e as Map).cast<String, Object?>(),
+          ),
+        )
+        .toList(),
+    account: InstagramAccount.fromJson(
+      (json['account'] as Map).cast<String, Object?>(),
+    ),
+    job: json['job'] == null
+        ? null
+        : InstagramStateJob.fromJson(
+            (json['job'] as Map).cast<String, Object?>(),
+          ),
+  );
+
+  Map<String, Object?> toJson() => {
+    'defaults': defaults.toJson(),
+    'problem': problem,
+    'limits': limits.toJson(),
+    'published': published.map((e) => e.toJson()).toList(),
+    'account': account.toJson(),
+    if (job != null) 'job': job!.toJson(),
+  };
+}
+
+class InstagramPublishRequest {
+  const InstagramPublishRequest({
+    this.caption,
+    this.trial,
+    this.shareToFeed,
+    this.cover,
+    this.transport,
+    this.force,
+  });
+
+  /// Up to 2200 characters and 30 hashtags (default: the metadata's hook + hashtags)
+  final String? caption;
+
+  /// Trial reel, shown only to non-followers: manual = you promote it in the Instagram app; auto = Instagram promotes it if it performs well
+  final String? trial;
+
+  /// Also on the profile grid (ignored for a trial reel)
+  final bool? shareToFeed;
+
+  /// Long: the chosen thumbnail as the cover (default true)
+  final bool? cover;
+
+  /// link: Meta downloads it from a temporary link; direct: upload (Facebook Login only). Default: direct on Facebook Login unless it is a trial reel
+  final String? transport;
+
+  /// publish again even if it was already published
+  final bool? force;
+
+  factory InstagramPublishRequest.fromJson(Map<String, Object?> json) =>
+      InstagramPublishRequest(
+        caption: json['caption'] == null ? null : json['caption'] as String,
+        trial: json['trial'] == null ? null : json['trial'] as String,
+        shareToFeed: json['share_to_feed'] == null
+            ? null
+            : json['share_to_feed'] as bool,
+        cover: json['cover'] == null ? null : json['cover'] as bool,
+        transport: json['transport'] == null
+            ? null
+            : json['transport'] as String,
+        force: json['force'] == null ? null : json['force'] as bool,
+      );
+
+  Map<String, Object?> toJson() => {
+    if (caption != null) 'caption': caption!,
+    if (trial != null) 'trial': trial!,
+    if (shareToFeed != null) 'share_to_feed': shareToFeed!,
+    if (cover != null) 'cover': cover!,
+    if (transport != null) 'transport': transport!,
+    if (force != null) 'force': force!,
   };
 }
 
@@ -2369,6 +2536,48 @@ class GetPublishLiveResponse {
   };
 }
 
+class InstagramTokenRequest {
+  const InstagramTokenRequest({required this.token});
+
+  final String token;
+
+  factory InstagramTokenRequest.fromJson(Map<String, Object?> json) =>
+      InstagramTokenRequest(token: json['token'] as String);
+
+  Map<String, Object?> toJson() => {'token': token};
+}
+
+class InstagramFacebookRequest {
+  const InstagramFacebookRequest({
+    required this.appId,
+    required this.appSecret,
+    required this.userToken,
+    this.pageId,
+  });
+
+  final String appId;
+  final String appSecret;
+  final String userToken;
+
+  /// Which Page, when more than one has an Instagram (409 lists them)
+  final String? pageId;
+
+  factory InstagramFacebookRequest.fromJson(Map<String, Object?> json) =>
+      InstagramFacebookRequest(
+        appId: json['app_id'] as String,
+        appSecret: json['app_secret'] as String,
+        userToken: json['user_token'] as String,
+        pageId: json['page_id'] == null ? null : json['page_id'] as String,
+      );
+
+  Map<String, Object?> toJson() => {
+    'app_id': appId,
+    'app_secret': appSecret,
+    'user_token': userToken,
+    if (pageId != null) 'page_id': pageId!,
+  };
+}
+
 class SaveStyleRequest {
   const SaveStyleRequest({
     required this.name,
@@ -3278,6 +3487,120 @@ class PublishStateJob {
 
   factory PublishStateJob.fromJson(Map<String, Object?> json) =>
       PublishStateJob(
+        id: json['id'] == null ? null : json['id'] as String,
+        status: json['status'] == null ? null : json['status'] as String,
+      );
+
+  Map<String, Object?> toJson() => {
+    if (id != null) 'id': id!,
+    if (status != null) 'status': status!,
+  };
+}
+
+class InstagramStateDefaults {
+  const InstagramStateDefaults({this.caption, this.trial, this.shareToFeed});
+
+  final String? caption;
+  final String? trial;
+  final bool? shareToFeed;
+
+  factory InstagramStateDefaults.fromJson(Map<String, Object?> json) =>
+      InstagramStateDefaults(
+        caption: json['caption'] == null ? null : json['caption'] as String,
+        trial: json['trial'] == null ? null : json['trial'] as String,
+        shareToFeed: json['share_to_feed'] == null
+            ? null
+            : json['share_to_feed'] as bool,
+      );
+
+  Map<String, Object?> toJson() => {
+    if (caption != null) 'caption': caption!,
+    if (trial != null) 'trial': trial!,
+    if (shareToFeed != null) 'share_to_feed': shareToFeed!,
+  };
+}
+
+class InstagramStateLimits {
+  const InstagramStateLimits({this.caption, this.hashtags});
+
+  final int? caption;
+  final int? hashtags;
+
+  factory InstagramStateLimits.fromJson(Map<String, Object?> json) =>
+      InstagramStateLimits(
+        caption: json['caption'] == null
+            ? null
+            : (json['caption'] as num).toInt(),
+        hashtags: json['hashtags'] == null
+            ? null
+            : (json['hashtags'] as num).toInt(),
+      );
+
+  Map<String, Object?> toJson() => {
+    if (caption != null) 'caption': caption!,
+    if (hashtags != null) 'hashtags': hashtags!,
+  };
+}
+
+class InstagramStatePublishedItem {
+  const InstagramStatePublishedItem({
+    this.mediaId,
+    this.permalink,
+    this.trial,
+    this.transport,
+    this.caption,
+    this.shareToFeed,
+    this.username,
+    this.publishedAt,
+  });
+
+  final String? mediaId;
+  final String? permalink;
+  final String? trial;
+  final String? transport;
+  final String? caption;
+  final bool? shareToFeed;
+  final String? username;
+  final String? publishedAt;
+
+  factory InstagramStatePublishedItem.fromJson(
+    Map<String, Object?> json,
+  ) => InstagramStatePublishedItem(
+    mediaId: json['media_id'] == null ? null : json['media_id'] as String,
+    permalink: json['permalink'] == null ? null : json['permalink'] as String,
+    trial: json['trial'] == null ? null : json['trial'] as String,
+    transport: json['transport'] == null ? null : json['transport'] as String,
+    caption: json['caption'] == null ? null : json['caption'] as String,
+    shareToFeed: json['share_to_feed'] == null
+        ? null
+        : json['share_to_feed'] as bool,
+    username: json['username'] == null ? null : json['username'] as String,
+    publishedAt: json['published_at'] == null
+        ? null
+        : json['published_at'] as String,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (mediaId != null) 'media_id': mediaId!,
+    if (permalink != null) 'permalink': permalink!,
+    if (trial != null) 'trial': trial!,
+    if (transport != null) 'transport': transport!,
+    if (caption != null) 'caption': caption!,
+    if (shareToFeed != null) 'share_to_feed': shareToFeed!,
+    if (username != null) 'username': username!,
+    if (publishedAt != null) 'published_at': publishedAt!,
+  };
+}
+
+/// an Instagram publish running now (the YouTube one is the top-level job)
+class InstagramStateJob {
+  const InstagramStateJob({this.id, this.status});
+
+  final String? id;
+  final String? status;
+
+  factory InstagramStateJob.fromJson(Map<String, Object?> json) =>
+      InstagramStateJob(
         id: json['id'] == null ? null : json['id'] as String,
         status: json['status'] == null ? null : json['status'] as String,
       );

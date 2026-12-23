@@ -157,6 +157,26 @@ export const cancelYoutubeConnect = () => json("/api/publish/youtube/connect/can
 export const setYoutubeClient = (body) =>
   json("/api/publish/youtube/client", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+// Instagram (Reels): each person's own Meta app. The engine never returns the token.
+export const instagramAccount = () => json("/api/publish/instagram");
+export const connectInstagram = (token) =>
+  json("/api/publish/instagram/token", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+/** Facebook Login: app id + secret + Graph API Explorer token. 409 → {pages}: pick one and send page_id. */
+export async function connectInstagramFacebook(body) {
+  const r = await fetch(`${API}/api/publish/instagram/facebook`, {
+    method: "PUT", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 409 && Array.isArray(data.pages)) return { pages: data.pages };
+  if (!r.ok) throw new Error(data.error || `instagram → ${r.status}`);
+  return data;
+}
+export const disconnectInstagram = () => json("/api/publish/instagram/disconnect", { method: "POST" });
+export const publishInstagram = (id, payload) =>
+  json(`/api/videos/${encodeURIComponent(id)}/publish/instagram`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  });
+
 export const setupState = () => json("/api/setup");
 
 export const installAgent = (name) => json(`/api/agents/${name}/install`, { method: "POST" });
