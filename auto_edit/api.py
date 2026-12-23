@@ -521,6 +521,8 @@ def create_app(jobs: engine.JobManager | None = None):
         job = jobs.job_for_video(video_id)
         if job is not None and job.kind == "publish":
             data["job"] = {"id": job.id, "status": job.status}
+        if job is not None and job.kind == "publish-instagram":
+            data["instagram"]["job"] = {"id": job.id, "status": job.status}
         return jsonify(data)
 
     @app.get("/api/videos/<video_id>/publish/live")

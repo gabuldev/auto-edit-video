@@ -1374,6 +1374,7 @@ class InstagramState {
     required this.limits,
     required this.published,
     required this.account,
+    this.job,
   });
 
   final InstagramStateDefaults defaults;
@@ -1383,6 +1384,9 @@ class InstagramState {
   final InstagramStateLimits limits;
   final List<InstagramStatePublishedItem> published;
   final InstagramAccount account;
+
+  /// an Instagram publish running now (the YouTube one is the top-level job)
+  final InstagramStateJob? job;
 
   factory InstagramState.fromJson(Map<String, Object?> json) => InstagramState(
     defaults: InstagramStateDefaults.fromJson(
@@ -1402,6 +1406,11 @@ class InstagramState {
     account: InstagramAccount.fromJson(
       (json['account'] as Map).cast<String, Object?>(),
     ),
+    job: json['job'] == null
+        ? null
+        : InstagramStateJob.fromJson(
+            (json['job'] as Map).cast<String, Object?>(),
+          ),
   );
 
   Map<String, Object?> toJson() => {
@@ -1410,6 +1419,7 @@ class InstagramState {
     'limits': limits.toJson(),
     'published': published.map((e) => e.toJson()).toList(),
     'account': account.toJson(),
+    if (job != null) 'job': job!.toJson(),
   };
 }
 
@@ -3579,6 +3589,25 @@ class InstagramStatePublishedItem {
     if (shareToFeed != null) 'share_to_feed': shareToFeed!,
     if (username != null) 'username': username!,
     if (publishedAt != null) 'published_at': publishedAt!,
+  };
+}
+
+/// an Instagram publish running now (the YouTube one is the top-level job)
+class InstagramStateJob {
+  const InstagramStateJob({this.id, this.status});
+
+  final String? id;
+  final String? status;
+
+  factory InstagramStateJob.fromJson(Map<String, Object?> json) =>
+      InstagramStateJob(
+        id: json['id'] == null ? null : json['id'] as String,
+        status: json['status'] == null ? null : json['status'] as String,
+      );
+
+  Map<String, Object?> toJson() => {
+    if (id != null) 'id': id!,
+    if (status != null) 'status': status!,
   };
 }
 

@@ -631,6 +631,8 @@ _OPENABLE_URL = re.compile(
     r"|developers\.openai\.com|openrouter\.ai)(/|$)"
     # the Google Cloud console (Configurações → YouTube, step by step)
     r"|^https://console\.cloud\.google\.com/"
+    # Meta's developer dashboard and Instagram (Configurações → Instagram, step by step; a published Reel)
+    r"|^https://(developers\.facebook\.com|www\.instagram\.com|help\.instagram\.com)/"
 )
 
 
@@ -1983,7 +1985,7 @@ class JobManager:
         if (library_root() / video_id / "pipeline.json").exists() and self._busy(video_id):
             raise ig.PublishError(f"{video_id} já tem um job rodando")
         job = prepare_publish_instagram(video_id, fields, force=force)
-        return self._spawn(video_id, "publish", lambda emit: run_publish_instagram(emit=emit, **job))
+        return self._spawn(video_id, "publish-instagram", lambda emit: run_publish_instagram(emit=emit, **job))
 
 
 def prepare_publish(video_id: str, fields: dict, *, force: bool = False) -> dict:

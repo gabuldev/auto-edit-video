@@ -2114,6 +2114,12 @@ components:
               username: {type: [string, "null"]}
               published_at: {type: string}
         account: {$ref: "#/components/schemas/InstagramAccount"}
+        job:
+          type: object
+          description: "an Instagram publish running now (the YouTube one is the top-level job)"
+          properties:
+            id: {type: string}
+            status: {type: string}
 
     InstagramPublishRequest:
       type: object

@@ -571,6 +571,54 @@
           </div>
         </div>
 
+        <!-- Instagram: the Reel, or a trial reel only non-followers see -->
+        <div class="card res-hub" id="ig-card" hidden>
+          <div class="card-head">
+            <div>
+              <h2>Publicar no Instagram</h2>
+              <p id="ig-account">—</p>
+            </div>
+          </div>
+          <div id="ig-error" class="banner err" hidden></div>
+          <div id="ig-connect" hidden>
+            <p class="pub-note" id="ig-connect-note">O Instagram ainda não está conectado neste computador. O passo a passo está em <b>Configurações → Instagram</b> (é uma vez só).</p>
+            <button class="btn btn-primary" id="btn-ig-setup" type="button">Abrir Configurações</button>
+          </div>
+          <div id="ig-history" class="pub-history" hidden></div>
+          <p class="pub-again" id="ig-again" hidden>
+            <button class="btn-link" type="button" id="btn-ig-again">Publicar de novo</button>
+            <span>Cria outro Reel; o que já foi publicado continua lá.</span>
+          </p>
+          <div id="ig-form" hidden>
+            <label class="field">
+              <span>Legenda <em class="pub-count mono" id="ig-caption-count"></em></span>
+              <textarea class="input" id="ig-caption" rows="5"></textarea>
+            </label>
+            <div class="field">
+              <span>Como publicar</span>
+              <div class="ig-kind" id="ig-kind">
+                <label class="check"><input type="radio" name="ig-trial" value="off" checked /><span><b>Reel</b> — vai pros seus seguidores</span></label>
+                <label class="check"><input type="radio" name="ig-trial" value="manual" /><span><b>Reel de teste</b> — só pra quem não te segue; você decide no app do Instagram se promove pro perfil</span></label>
+                <label class="check"><input type="radio" name="ig-trial" value="auto" /><span><b>Reel de teste automático</b> — o Instagram promove pro perfil se for bem</span></label>
+              </div>
+            </div>
+            <label class="check" id="ig-feed-row">
+              <input type="checkbox" id="ig-feed" checked />
+              <span>Também no grid do perfil</span>
+            </label>
+            <p class="pub-note" id="ig-note"></p>
+            <div class="pub-actions">
+              <button class="btn btn-primary" id="btn-ig-publish">Publicar no Instagram</button>
+              <button class="btn" type="button" id="btn-ig-cancel" hidden>Cancelar</button>
+            </div>
+          </div>
+          <div id="ig-progress" class="pub-progress" hidden>
+            <div class="pub-bar"><span id="ig-bar"></span></div>
+            <span class="mono" id="ig-pct">0%</span>
+            <span id="ig-step"></span>
+          </div>
+        </div>
+
         <div class="card" id="ret-card" hidden>
           <div class="card-head ret-head">
             <div>
@@ -876,6 +924,62 @@
             <p class="yt-tip">Em modo de teste, o Google desconecta a cada 7 dias. Pra não expirar, clique em <b>Publicar app</b> em Público-alvo (pra uso próprio não precisa de verificação). E enquanto o projeto não passa pela auditoria do YouTube, os vídeos enviados ficam privados: é só liberar no Studio.</p>
           </details>
           <input type="file" id="cfg-yt-file" accept=".json,application/json" hidden />
+        </section>
+
+        <section class="card" id="cfg-ig-card">
+          <div class="card-head"><div>
+            <h2>Instagram</h2>
+            <p>Publica o vídeo pronto como Reel, ou como <b>Reel de teste</b> (aparece só pra quem não te segue).</p>
+          </div></div>
+          <div class="cfg-row yt-status">
+            <span class="yt-dot" id="cfg-ig-dot"></span>
+            <span id="cfg-ig-status">—</span>
+            <span class="grow"></span>
+            <button class="btn" id="btn-cfg-ig-off" type="button" hidden>Desconectar</button>
+          </div>
+          <div id="cfg-ig-error" class="banner err" hidden></div>
+          <div id="cfg-ig-connect">
+            <div class="ig-method" role="tablist" id="cfg-ig-method">
+              <button class="ig-method-btn on" type="button" data-ig-method="instagram">Pelo Instagram</button>
+              <button class="ig-method-btn" type="button" data-ig-method="facebook">Pelo Facebook (Página)</button>
+            </div>
+            <div data-ig-panel="instagram">
+              <details class="yt-guide" open>
+                <summary>Como conectar <span class="dim">(uma vez só, uns 10 minutos)</span></summary>
+                <p class="yt-intro">O Instagram só aceita posts de um app registrado na Meta. Você cria o seu (é grátis, fica em modo de desenvolvimento e só a sua conta usa) e gera um token pra colar aqui.</p>
+                <ol class="yt-steps">
+                  <li><b>Deixe a conta profissional</b>: no app do Instagram, Configurações → Tipo de conta e ferramentas → mudar pra <b>Criador de conteúdo</b> (ou Empresa). <a href="#" data-docs="https://help.instagram.com/502981923235522">Como fazer</a></li>
+                  <li><b>Crie um app na Meta</b> com a sua conta do Facebook: escolha o caso de uso <b>Gerenciar mensagens e conteúdo no Instagram</b>. <a href="#" data-docs="https://developers.facebook.com/apps/creation/">Criar app</a></li>
+                  <li><b>Gere o token</b>: no app, Instagram → Configuração da API com login do Instagram → Gerar tokens de acesso. Adicione a sua conta do Instagram, autorize e clique em <b>Gerar token</b>.</li>
+                  <li><b>Cole o token aqui</b> e conecte. Ele vale 60 dias e o Auto-Edit renova sozinho sempre que você usa (se passar 60 dias sem usar, gere outro).</li>
+                </ol>
+              </details>
+              <div class="cfg-row">
+                <input class="input mono grow" type="password" id="cfg-ig-token" placeholder="Token do Instagram (IGAA…)" autocomplete="off" />
+                <button class="btn btn-primary" id="btn-cfg-ig-token" type="button">Conectar</button>
+              </div>
+            </div>
+            <div data-ig-panel="facebook" hidden>
+              <details class="yt-guide" open>
+                <summary>Como conectar <span class="dim">(Instagram ligado a uma Página do Facebook)</span></summary>
+                <p class="yt-intro">Por aqui o vídeo sobe direto do seu computador (sem link temporário). Precisa do Instagram profissional ligado a uma Página.</p>
+                <ol class="yt-steps">
+                  <li><b>Crie um app na Meta</b> com o caso de uso de Instagram pelo <b>Facebook Login para Empresas</b>. Em Configurações do app → Básico, copie o <b>ID do app</b> e a <b>Chave secreta</b>. <a href="#" data-docs="https://developers.facebook.com/apps/">Meus apps</a></li>
+                  <li><b>Gere um token</b> no Graph API Explorer: escolha o seu app, Token do usuário, e marque <span class="mono">instagram_basic</span>, <span class="mono">instagram_content_publish</span>, <span class="mono">pages_show_list</span>, <span class="mono">pages_read_engagement</span> e <span class="mono">business_management</span>. Clique em Gerar token. <a href="#" data-docs="https://developers.facebook.com/tools/explorer/">Abrir o Graph API Explorer</a></li>
+                  <li><b>Cole os três aqui</b>. O Auto-Edit troca por um token da Página que não vence. A chave secreta só é usada nessa troca e não fica salva.</li>
+                </ol>
+              </details>
+              <div class="grid">
+                <label class="field"><span>ID do app</span><input class="input mono" id="cfg-ig-app" autocomplete="off" /></label>
+                <label class="field"><span>Chave secreta do app</span><input class="input mono" type="password" id="cfg-ig-secret" autocomplete="off" /></label>
+              </div>
+              <label class="field"><span>Token do Graph API Explorer</span><input class="input mono" type="password" id="cfg-ig-user-token" autocomplete="off" /></label>
+              <div class="cfg-row" id="cfg-ig-pages" hidden>
+                <select class="input grow" id="cfg-ig-page"></select>
+              </div>
+              <button class="btn btn-primary" id="btn-cfg-ig-fb" type="button">Conectar</button>
+            </div>
+          </div>
         </section>
 
         <section class="card">
