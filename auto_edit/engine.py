@@ -33,6 +33,7 @@ from auto_edit import retention as ret
 from auto_edit.chapters import description_with_chapters
 from auto_edit import shell
 from auto_edit import shorts as sh
+from auto_edit.publish import instagram as ig
 from auto_edit.publish import youtube as yt
 from auto_edit.workspace import init_workspace, workspace_root
 
@@ -1342,7 +1343,127 @@ def publish_state(video_id: str) -> dict | None:
         "limits": {"title": yt.TITLE_MAX, "description": yt.DESCRIPTION_MAX},
         "published": yt.read_record(ws).get("youtube", []),
         "account": youtube_account(),
+        "instagram": _instagram_state(ws, p, metadata if isinstance(metadata, dict) else None, video),
     }
+
+
+def _video_seconds(path: Path) -> float | None:
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
+        return float(out)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _instagram_state(ws: Path, p: dict, metadata: dict | None, video: Path | None) -> dict:
+    """The Instagram part of the Publicar card: caption, what blocks it, history."""
+    problem = None
+    if video is not None:
+        problem = ig.check_video(video, _video_seconds(video))
+    return {
+        "defaults": {"caption": ig.default_caption(p, metadata), "trial": "off", "share_to_feed": True},
+        "problem": problem,
+        "limits": {"caption": ig.CAPTION_MAX, "hashtags": ig.HASHTAGS_MAX},
+        "published": yt.read_record(ws).get("instagram", []),
+        "account": instagram_account(),
+    }
+
+
+def instagram_account() -> dict:
+    return ig.account()
+
+
+def connect_instagram(token: str) -> dict:
+    return ig.connect_instagram(token)
+
+
+def connect_instagram_facebook(app_id: str, app_secret: str, user_token: str, page_id: str | None = None) -> dict:
+    return ig.connect_facebook(app_id, app_secret, user_token, page_id)
+
+
+def disconnect_instagram() -> dict:
+    ig.disconnect()
+    return ig.account()
+
+
+def prepare_publish_instagram(video_id: str, fields: dict, *, force: bool = False) -> dict:
+    """The kwargs of run_publish_instagram (but `emit`), after the checks."""
+    ws = library_root() / video_id
+    if not (ws / "pipeline.json").exists():
+        raise FileNotFoundError(f"no workspace for: {video_id}")
+    state = publish_state(video_id)
+    if not state["eligible"]:
+        raise ig.PublishError(state["reason"])
+    insta = state["instagram"]
+    if insta["problem"]:
+        raise ig.PublishError(insta["problem"])
+    if not insta["account"]["connected"]:
+        raise ig.PublishError("Instagram não conectado. Conecte em Configurações → Instagram.")
+    if ig.on_instagram(insta["published"]) and not force:
+        raise ig.PublishError("este vídeo já foi publicado no Instagram")
+    trial = fields.get("trial") or "off"
+    if trial not in ig.TRIAL:
+        raise ig.PublishError(f"Reel de teste inválido: {trial!r} (off, manual ou auto)")
+    caption = ig.check_caption(fields.get("caption", insta["defaults"]["caption"]))
+    cover = None
+    if fields.get("cover", True):
+        # The long's chosen thumbnail as the Reel cover; a short keeps the frame Meta picks.
+        kind = THUMB_KINDS.get(chosen_thumbnail(video_id) or "") if state["type"] != "short" else None
+        cover = artifact_path(video_id, kind) if kind else None
+    return {
+        "ws": ws, "video": artifact_path(video_id, "video"), "caption": caption, "trial": trial,
+        "share_to_feed": bool(fields.get("share_to_feed", True)), "cover": cover,
+        "transport": fields.get("transport") or None,
+    }
+
+
+def run_publish_instagram(
+    ws: Path, *, video: Path, caption: str, trial: str, share_to_feed: bool,
+    cover: Path | None, transport: str | None, emit: Emit,
+    publish: Callable[..., dict] | None = None,
+) -> dict:
+    """Send the Reel with progress events, then record it in the workspace."""
+    publish = publish or ig.publish
+    last = {"pct": -1}
+
+    def progress(frac: float) -> None:
+        pct = int(frac * 100)
+        if pct != last["pct"]:
+            last["pct"] = pct
+            emit({"type": "progress", "pct": pct})
+
+    def log(line: str) -> None:
+        emit({"type": "log", "line": line})
+
+    ready = ig.ready_video(video, ws)
+    if cover is not None:
+        cover = ig.cover_jpeg(cover, ws)
+    if trial != "off":
+        log("Reel de teste: aparece só pra quem não te segue" + (
+            "; promova pro perfil no app do Instagram" if trial == "manual" else
+            "; o Instagram promove pro perfil se for bem"))
+    res = publish(ready, caption=caption, trial=trial, share_to_feed=share_to_feed, cover=cover,
+                  transport=transport, log=log, on_progress=progress)
+    entry = {**res, "caption": caption, "share_to_feed": share_to_feed if trial == "off" else False}
+    yt.add_record(ws, "instagram", entry)
+    emit({"type": "done", "status": "done", "url": res.get("permalink"), "media_id": res["media_id"]})
+    return entry
+
+
+def publish_instagram_now(video_id: str, fields: dict, *, force: bool = False) -> dict:
+    """Publish and wait (CLI / MCP): the publish.json entry plus the log."""
+    job = prepare_publish_instagram(video_id, fields, force=force)
+    log: list[str] = []
+
+    def emit(ev: Event) -> None:
+        if ev.get("type") == "log":
+            log.append(ev["line"])
+
+    entry = run_publish_instagram(emit=emit, **job)
+    return {**entry, "log": log}
 
 
 def run_publish_youtube(
@@ -1856,6 +1977,13 @@ class JobManager:
             raise yt.PublishError(f"{video_id} já tem um job rodando")
         job = prepare_publish(video_id, fields, force=force)
         return self._spawn(video_id, "publish", lambda emit: run_publish_youtube(emit=emit, **job))
+
+    def publish_instagram(self, video_id: str, fields: dict, *, force: bool = False) -> Job:
+        """Publish a finished video as an Instagram Reel (job, progress over SSE)."""
+        if (library_root() / video_id / "pipeline.json").exists() and self._busy(video_id):
+            raise ig.PublishError(f"{video_id} já tem um job rodando")
+        job = prepare_publish_instagram(video_id, fields, force=force)
+        return self._spawn(video_id, "publish", lambda emit: run_publish_instagram(emit=emit, **job))
 
 
 def prepare_publish(video_id: str, fields: dict, *, force: bool = False) -> dict:

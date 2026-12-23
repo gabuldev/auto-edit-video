@@ -63,6 +63,12 @@ Endpoints
     POST /api/publish/youtube/refresh         Edições: quais enviados ainda estão no YouTube
     GET  /api/videos/<id>/publish             (defaults do metadata + histórico)
     GET  /api/videos/<id>/publish/live        como os vídeos enviados estão agora no YouTube
+    GET  /api/publish/instagram               conta conectada? (nunca o token)
+    PUT  /api/publish/instagram/token         {token}: Instagram Login (token do painel da Meta)
+    PUT  /api/publish/instagram/facebook      {app_id, app_secret, user_token, page_id?}: Facebook Login
+    POST /api/publish/instagram/disconnect
+    POST /api/videos/<id>/publish/instagram   {caption, trial: off|manual|auto, share_to_feed,
+                                               cover, transport, force}  Reel (job, SSE)
     POST /api/videos/<id>/publish/youtube     {title, description, tags, privacy,
                                                publish_at, force}  upload (job, SSE)
     GET  /api/videos/<id>/retention           (análise salva da curva de retenção)
@@ -96,6 +102,7 @@ from typing import Iterator
 
 from auto_edit import engine, lan, uploads
 from auto_edit import shorts as sh
+from auto_edit.publish import instagram as ig
 from auto_edit.publish import youtube as yt
 
 
@@ -460,6 +467,51 @@ def create_app(jobs: engine.JobManager | None = None):
             ))
         except yt.AuthError as exc:
             return jsonify({"error": str(exc)}), 400
+
+    @app.get("/api/publish/instagram")
+    def instagram_account():
+        return jsonify(engine.instagram_account())
+
+    @app.put("/api/publish/instagram/token")
+    def instagram_token():
+        """Instagram Login: the 60-day token generated in the Meta app's dashboard."""
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(engine.connect_instagram(str(body.get("token") or "")))
+        except ig.AuthError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.put("/api/publish/instagram/facebook")
+    def instagram_facebook():
+        """Facebook Login: app id + secret + a Graph API Explorer token → Page token."""
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(engine.connect_instagram_facebook(
+                str(body.get("app_id") or ""), str(body.get("app_secret") or ""),
+                str(body.get("user_token") or ""), body.get("page_id") or None,
+            ))
+        except ig.PageChoice as exc:
+            return jsonify({"error": str(exc), "pages": exc.pages}), 409
+        except ig.AuthError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.post("/api/publish/instagram/disconnect")
+    def instagram_disconnect():
+        return jsonify(engine.disconnect_instagram())
+
+    @app.post("/api/videos/<video_id>/publish/instagram")
+    def publish_instagram(video_id: str):
+        body = request.get_json(silent=True) or {}
+        fields = {k: body[k] for k in ("caption", "trial", "share_to_feed", "cover", "transport") if k in body}
+        if fields.get("transport") not in (None, "link", "direct"):
+            return jsonify({"error": "transport: link ou direct"}), 400
+        try:
+            job = jobs.publish_instagram(video_id, fields, force=bool(body.get("force")))
+        except FileNotFoundError as exc:
+            return jsonify({"error": str(exc)}), 404
+        except ig.PublishError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"job_id": job.id, "video_id": job.video_id}), 202
 
     @app.get("/api/videos/<video_id>/publish")
     def publish_state(video_id: str):

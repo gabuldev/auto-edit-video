@@ -3,7 +3,7 @@ info:
   title: auto-edit engine API
   # Bump the minor for an addition (new route, new optional field), the major
   # for a change a client already in the hands of people would break on.
-  version: "1.7.0"
+  version: "1.8.0"
   description: |
     The local API of the auto-edit engine (`auto-edit serve`, `auto_edit/api.py`).
     Every frontend (the desktop app, the phone as a remote, the cloud) talks to
@@ -706,6 +706,110 @@ paths:
                         publish_at: {type: [string, "null"]}
                         upload_status: {type: [string, "null"]}
                   error: {type: string}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/publish/instagram:
+    get:
+      tags: [publish]
+      operationId: instagramAccount
+      summary: "Is an Instagram professional account connected? (never the token)"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InstagramAccount"}
+
+  /api/publish/instagram/token:
+    put:
+      tags: [publish]
+      operationId: instagramToken
+      summary: "Instagram Login: the 60-day token generated in the Meta app's dashboard"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        "200":
+          description: "Connected"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InstagramAccount"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+
+  /api/publish/instagram/facebook:
+    put:
+      tags: [publish]
+      operationId: instagramFacebook
+      summary: "Facebook Login: app id + secret + a Graph API Explorer token, exchanged for a Page token (the secret is not kept)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, app_secret, user_token]
+              properties:
+                app_id: {type: string}
+                app_secret: {type: string}
+                user_token: {type: string}
+                page_id: {type: [string, "null"], description: "Which Page, when more than one has an Instagram (409 lists them)"}
+      responses:
+        "200":
+          description: "Connected"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InstagramAccount"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "409":
+          description: "Several Pages have an Instagram: send page_id"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, pages]
+                properties:
+                  error: {type: string}
+                  pages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        name: {type: [string, "null"]}
+                        username: {type: [string, "null"]}
+
+  /api/publish/instagram/disconnect:
+    post:
+      tags: [publish]
+      operationId: instagramDisconnect
+      summary: "Forget the saved Instagram connection"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InstagramAccount"}
+
+  /api/videos/{video_id}/publish/instagram:
+    parameters: [{$ref: "#/components/parameters/VideoId"}]
+    post:
+      tags: [publish]
+      operationId: publishInstagram
+      summary: "Publish as an Instagram Reel, or a trial reel shown only to non-followers (job)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/InstagramPublishRequest"}
+      responses:
+        "202": {$ref: "#/components/responses/JobStarted"}
+        "400": {$ref: "#/components/responses/BadRequest"}
         "404": {$ref: "#/components/responses/NotFound"}
 
   /api/videos/{video_id}/publish/youtube:
@@ -1961,11 +2065,68 @@ components:
               warnings: {type: array, items: {type: string}, description: "what didn't go (\"comentário não postado: <why>\")"}
               removed: {type: boolean, description: "deleted on YouTube, the last time the engine asked"}
         account: {$ref: "#/components/schemas/YouTubeAccount"}
+        instagram: {$ref: "#/components/schemas/InstagramState"}
         job:
           type: object
           properties:
             id: {type: string}
             status: {type: string}
+
+    InstagramAccount:
+      type: object
+      required: [connected, needs_reconnect, cloudflared]
+      properties:
+        connected: {type: boolean}
+        needs_reconnect: {type: boolean, description: "the Instagram Login token expired: generate another"}
+        method: {type: string, enum: [instagram, facebook]}
+        username: {type: [string, "null"]}
+        page: {type: [string, "null"], description: "Facebook Login: the Page the Instagram is linked to"}
+        expires_at: {type: [string, "null"], description: "Instagram Login token expiry (refreshed on use); null = no expiry"}
+        cloudflared: {type: boolean, description: "the temporary-link tool is already here (else it downloads on the first publish)"}
+
+    InstagramState:
+      type: object
+      required: [defaults, problem, limits, published, account]
+      properties:
+        defaults:
+          type: object
+          properties:
+            caption: {type: string}
+            trial: {type: string}
+            share_to_feed: {type: boolean}
+        problem: {type: [string, "null"], description: "why this video can't be a Reel (size, duration)"}
+        limits:
+          type: object
+          properties:
+            caption: {type: integer}
+            hashtags: {type: integer}
+        published:
+          type: array
+          items:
+            type: object
+            properties:
+              media_id: {type: string}
+              permalink: {type: [string, "null"]}
+              trial: {type: string, enum: ["off", manual, auto]}
+              transport: {type: string, enum: [link, direct]}
+              caption: {type: string}
+              share_to_feed: {type: boolean}
+              username: {type: [string, "null"]}
+              published_at: {type: string}
+        account: {$ref: "#/components/schemas/InstagramAccount"}
+
+    InstagramPublishRequest:
+      type: object
+      properties:
+        caption: {type: string, description: "Up to 2200 characters and 30 hashtags (default: the metadata's hook + hashtags)"}
+        trial:
+          type: string
+          enum: ["off", manual, auto]
+          description: "Trial reel, shown only to non-followers: manual = you promote it in the Instagram app; auto = Instagram promotes it if it performs well"
+        share_to_feed: {type: boolean, description: "Also on the profile grid (ignored for a trial reel)"}
+        cover: {type: boolean, description: "Long: the chosen thumbnail as the cover (default true)"}
+        transport: {type: [string, "null"], enum: [link, direct, null], description: "link: Meta downloads it from a temporary link; direct: upload (Facebook Login only). Default: direct on Facebook Login unless it is a trial reel"}
+        force: {type: boolean, description: "publish again even if it was already published"}
 
     Retention:
       type: object
