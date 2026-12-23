@@ -1,5 +1,6 @@
 """Publicar Reels no Instagram (e Reel de teste), com a Meta e o túnel falsos."""
 import json
+import sys
 import threading
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -99,7 +100,8 @@ def test_instagram_login_saves_the_account_and_refreshes_the_token(monkeypatch):
     assert saved["token"] == "IGQ-new"  # refreshed right away: the real expiry
     assert "token" not in acct
     assert meta.find("GET", "/me")[0]["params"]["access_token"] == "IGQ-dashboard"
-    assert oct(ig.token_path().stat().st_mode & 0o777) == "0o600"
+    if sys.platform != "win32":  # Windows has no POSIX permission bits
+        assert oct(ig.token_path().stat().st_mode & 0o777) == "0o600"
 
 
 def test_a_personal_account_cant_publish(monkeypatch):
@@ -341,6 +343,7 @@ def test_cloudflared_from_the_path_wins(monkeypatch, tmp_path):
     assert tn.ensure_cloudflared() == fake
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake cloudflared is a shell script")
 def test_the_tunnel_closes_when_cloudflared_dies(tmp_path):
     script = tmp_path / "cloudflared"
     script.write_text("#!/bin/sh\necho 'no internet'\nexit 1\n")
