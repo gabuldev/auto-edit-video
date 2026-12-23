@@ -14,6 +14,7 @@ import '../../platform.dart';
 import 'caption_adjust.dart';
 import 'effects_panel.dart';
 import 'retention_panel.dart';
+import 'instagram_card.dart';
 import 'publish_card.dart';
 
 /// What metadata wrote, in the order the Tauri screen shows it.
@@ -214,6 +215,7 @@ class _ResultScreenState extends State<ResultScreen> {
                   ),
                 _filesAndMeta(r),
                 PublishCard(key: _publishKey, client: widget.client, id: widget.id, onSettings: widget.onSettings),
+                InstagramCard(client: widget.client, id: widget.id, onSettings: widget.onSettings),
               ],
             ],
           ),

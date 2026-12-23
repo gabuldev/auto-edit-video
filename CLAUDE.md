@@ -35,6 +35,12 @@ auto-edit publish youtube video.mp4 --publish-at 2026-10-10T18:00:00-03:00
 # long: legenda (.srt da transcrição) vai junto por padrão (--no-captions desliga);
 # --comment posta o comentário pra fixar (vídeo privado não aceita; fixar é no Studio)
 
+# Publicar no Instagram como Reel, ou Reel de teste (só quem não te segue vê)
+auto-edit publish auth instagram                 # cola o token do painel do app da Meta (60 dias, renova sozinho)
+auto-edit publish auth instagram --facebook      # ou: Facebook Login (Página) — app id + segredo + token do Graph Explorer
+auto-edit publish instagram video.mp4            # Reel com a legenda do metadata
+auto-edit publish instagram video.mp4 --trial manual   # Reel de teste: você promove no app (auto = o Instagram promove se for bem)
+
 # Retenção: onde o público saiu, com o que era dito (YouTube Analytics)
 auto-edit insights retention video.mp4      # salva retention.json; o planner usa nos próximos
 auto-edit insights retention --all
@@ -159,6 +165,8 @@ decrescente e marca os candidatos que se sobrepõem.
 | `AUTO_EDIT_SEGMENT_THRESHOLD` | `12` | Acima de N segmentos, o `execute` corta um-a-um + concat (evita OOM do FFmpeg em vídeo longo/4K) |
 | `GEMINI_API_KEY` | — | API key para correção de texto via Gemini |
 | `AUTO_EDIT_YT_CLIENT_SECRET` | — | Caminho do JSON de OAuth client (Desktop) do Google Cloud, pro `auto-edit insights auth youtube` e `auto-edit publish auth youtube`. Sem ele, usa o JSON escolhido no app (Configurações → YouTube, passo a passo; fica em `tokens/youtube.client.json`) ou o client de um token já salvo. Publish e insights usam **uma conexão só** (`auto_edit/youtube_auth.py`, `tokens/youtube.json`). App OAuth em modo "Testing" expira o token em 7 dias: publique o app ("In production") pra não expirar |
+| `AUTO_EDIT_CLOUDFLARED` | — | Caminho do `cloudflared` pro link temporário do Instagram. Sem ele: o do PATH ou o baixado no 1º uso em `~/.auto-edit/bin/` |
+| `AUTO_EDIT_META_GRAPH_VERSION` | `v24.0` | Versão da Graph API da Meta (Instagram) |
 | `AUTO_EDIT_YT_CATEGORY` | `28` | Categoria do YouTube nos uploads do `publish` (28 = Ciência e tecnologia) |
 | `AUTO_EDIT_WORKSPACE` | `workspace` | Pasta raiz que guarda os workspaces por vídeo (CLI, MCP e motor headless) |
 
@@ -245,6 +253,11 @@ POST /api/publish/youtube/refresh # Edições: marca no publish.json os enviados
 GET  /api/videos/<id>/publish     # defaults do metadata + histórico (publish.json)
 GET  /api/videos/<id>/publish/live  # estado atual no YouTube dos enviados (programado virou público? apagado?)
 POST /api/videos/<id>/publish/youtube  # {title, description, tags, privacy, publish_at, force}
+GET  /api/publish/instagram       # conta conectada? (nunca o token)
+PUT  /api/publish/instagram/token # {token}: Instagram Login (token gerado no painel do app da Meta)
+PUT  /api/publish/instagram/facebook  # {app_id, app_secret, user_token, page_id?} → token da Página (409 lista as Páginas)
+POST /api/publish/instagram/disconnect
+POST /api/videos/<id>/publish/instagram  # {caption, trial: off|manual|auto, share_to_feed, cover, transport: link|direct, force} (job)
 POST /api/videos/<id>/open/<kind> # abre no app padrão / {reveal} no Finder (kind `source` = o vídeo original)
 GET  /api/videos/<id>/retention   # análise salva (POST busca a curva no YouTube)
 GET  /api/insights/trend?type=    # retenção do canal ao longo do tempo (com/sem as lições)
@@ -284,5 +297,21 @@ pasta oculta da entrada e, no último byte, vai pra `<entrada>/Celular/`
 (pronta pro `/api/edit`); cada `PUT` diz o offset, então um pedaço reenviado
 nunca duplica. No Dart, `sendResumable` faz o loop e retoma sozinho. O
 download do resultado retoma com `Range` (`/api/videos/<id>/file/<kind>`).
+
+**Instagram** (`auto_edit/publish/instagram.py`, card Publicar e Configurações →
+Instagram nos dois apps): cada pessoa usa o próprio app da Meta em modo de
+desenvolvimento, com conta profissional. Dois jeitos de conectar: o token do
+**Instagram Login** gerado no painel (60 dias; o motor renova a cada uso depois
+de 24 h, sem segredo) ou **Facebook Login** (app id + segredo + token do Graph
+API Explorer → token da Página, que não vence; o segredo não fica salvo).
+Conexão em `tokens/instagram.json` (0600). O vídeo chega na Meta por **link
+temporário** (`auto_edit/publish/tunnel.py`: servidor só daquele arquivo em
+127.0.0.1, rota aleatória, Cloudflare quick tunnel, fecha ao terminar; único
+caminho do Instagram Login e do Reel de teste) ou **upload direto** resumível
+(só Facebook Login, sem Reel de teste). Reel de teste = `trial_params.graduation_strategy`
+MANUAL (promove no app) ou SS_PERFORMANCE (o Instagram promove). Limites: 3 s a
+15 min, 300 MB, legenda 2200 caracteres e 30 hashtags; `moov` na frente
+(cópia com `+faststart` se precisar). O job é `publish-instagram` (o do YouTube
+segue `publish`); histórico em `publish.json` → `instagram`.
 
 O `web_app.py`/`gui.py` legados são independentes e continuam funcionando.

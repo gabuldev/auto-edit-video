@@ -141,6 +141,8 @@ class FakeEngine {
     'style': 'padrao',
   };
 
+  Map<String, Object?> instagram = {'connected': false, 'needs_reconnect': false, 'cloudflared': false};
+
   Map<String, Object?> youtube = {
     'connected': false,
     'connecting': false,
@@ -282,6 +284,36 @@ class FakeEngine {
         return {'opened': path};
       case ('GET', '/api/publish/youtube'):
         return youtube;
+      case ('GET', '/api/publish/instagram'):
+        return instagram;
+      case ('PUT', '/api/publish/instagram/token'):
+        if (((body as Map)['token'] as String).isEmpty) {
+          return {'__status': 400, 'error': 'Cole o token gerado no painel do app da Meta.'};
+        }
+        instagram = {
+          ...instagram,
+          'connected': true,
+          'method': 'instagram',
+          'username': 'gabul.dev',
+          'expires_at': '2027-02-20T12:00:00+00:00',
+        };
+        return instagram;
+      case ('PUT', '/api/publish/instagram/facebook'):
+        if ((body as Map)['page_id'] == null) {
+          return {
+            '__status': 409,
+            'error': 'Escolha qual Página (e Instagram) usar.',
+            'pages': [
+              {'id': 'p1', 'name': 'Gabul', 'username': 'gabul.dev'},
+              {'id': 'p2', 'name': 'Outra', 'username': 'outra'},
+            ],
+          };
+        }
+        instagram = {...instagram, 'connected': true, 'method': 'facebook', 'username': 'outra', 'page': 'Outra'};
+        return instagram;
+      case ('POST', '/api/publish/instagram/disconnect'):
+        instagram = {'connected': false, 'needs_reconnect': false, 'cloudflared': false};
+        return instagram;
       case ('PUT', '/api/publish/youtube/client'):
         youtube = {...youtube, 'has_client_secret': true, 'client_id': '123-abc.apps.googleusercontent.com'};
         return youtube;
@@ -401,7 +433,7 @@ class FakeEngine {
     }
     if (path.startsWith('/api/styles') || path.startsWith('/api/brand')) return _styles(req, path, body);
     final r = RegExp(
-      r'^/api/videos/([\w-]+)/(result|thumbnail|publish|publish/live|publish/youtube|captions|captions/preview)$',
+      r'^/api/videos/([\w-]+)/(result|thumbnail|publish|publish/live|publish/youtube|publish/instagram|captions|captions/preview)$',
     ).firstMatch(path);
     if (r != null) {
       final id = r[1]!;
@@ -425,6 +457,16 @@ class FakeEngine {
             'job': {'id': 'pub-$id', 'status': 'running'},
           };
           return {'job_id': 'pub-$id', 'video_id': id};
+        case ('POST', 'publish/instagram'):
+          final ig = publishes[id]!['instagram']! as Map;
+          publishes[id] = {
+            ...publishes[id]!,
+            'instagram': {
+              ...ig,
+              'job': {'id': 'ig-$id', 'status': 'running'},
+            },
+          };
+          return {'job_id': 'ig-$id', 'video_id': id};
         case ('GET', 'captions'):
           return captions[id];
         case ('PUT', 'captions'):
@@ -583,6 +625,9 @@ class FakeEngine {
         return http.Response.bytes(pngPixel, 200, headers: {'content-type': 'image/png'});
       }
       if (out is Map && out['__error'] != null) return http.Response(jsonEncode({'error': out['__error']}), 404);
+      if (out is Map && out['__status'] != null) {
+        return http.Response(jsonEncode({...out}..remove('__status')), out['__status']! as int);
+      }
       return http.Response(jsonEncode(out), 200, headers: {'content-type': 'application/json; charset=utf-8'});
     });
     return AutoEditClient(config, transport: Transport(config, client: mock));

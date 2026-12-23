@@ -28,7 +28,7 @@ Widget host(Widget child) => MaterialApp(
 void main() {
   setUp(() {
     final view = TestWidgetsFlutterBinding.instance.platformDispatcher.views.first;
-    view.physicalSize = const Size(1280, 3000); // the whole screen, no scrolling
+    view.physicalSize = const Size(1280, 5200); // the whole screen, no scrolling
     view.devicePixelRatio = 1;
   });
   tearDown(() => TestWidgetsFlutterBinding.instance.platformDispatcher.views.first.resetPhysicalSize());
@@ -87,7 +87,7 @@ void main() {
 
     testWidgets('a model typed is saved once, after the last key', (tester) async {
       await open(tester);
-      await tester.enterText(find.byType(TextField).first, 'claude-sonnet-5-5');
+      await tester.enterText(find.byKey(const ValueKey('model-claude')), 'claude-sonnet-5-5');
       await settle(tester);
       expect(engine.settingsPuts, hasLength(1));
       expect(((engine.settingsPuts.single['agent'] as Map)['models'] as Map)['claude'], 'claude-sonnet-5-5');
@@ -173,6 +173,45 @@ void main() {
       await tester.tap(find.text('Cold open — abrir com o melhor momento'));
       await settle(tester);
       expect(engine.settingsPuts.last['cold_open'], isFalse);
+    });
+
+    testWidgets('Instagram: the token connects, the field is cleared, Desconectar forgets it', (tester) async {
+      await open(tester);
+      expect(find.text('Nenhuma conta conectada'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Conectar').first);
+      await settle(tester);
+      expect(find.text('Cole o token gerado no painel do app da Meta.'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('ig-Token do Instagram')), 'IGAA-123');
+      await tester.tap(find.widgetWithText(FilledButton, 'Conectar').first);
+      await settle(tester);
+      final put = engine.requests.lastWhere((r) => r.url.path == '/api/publish/instagram/token');
+      expect(jsonDecode(put.body), {'token': 'IGAA-123'});
+      expect(
+        find.textContaining('Conectado como @gabul.dev · token renovado sozinho, vale até 20/02/2027'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Desconectar'));
+      await settle(tester);
+      expect(engine.calls, contains('POST /api/publish/instagram/disconnect'));
+    });
+
+    testWidgets('Instagram by Facebook: several Pages → pick one and connect again', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Pelo Facebook (Página)'));
+      await settle(tester);
+      expect(find.textContaining('A chave secreta só é usada nessa troca'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Conectar').first);
+      await settle(tester);
+      expect(find.textContaining('Mais de uma Página tem Instagram'), findsOneWidget);
+      await tester.tap(find.text('Gabul · @gabul.dev'));
+      await settle(tester);
+      await tester.tap(find.text('Outra · @outra').last);
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Conectar').first);
+      await settle(tester);
+      final put = engine.requests.lastWhere((r) => r.url.path == '/api/publish/instagram/facebook');
+      expect((jsonDecode(put.body) as Map)['page_id'], 'p2');
+      expect(find.textContaining('Conectado como @outra (Página Outra)'), findsOneWidget);
     });
 
     testWidgets('Cortes: a margin dragged is saved, Voltar ao padrão restores it', (tester) async {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:auto_edit_client/auto_edit_client.dart';
 import 'package:flutter/material.dart';
@@ -87,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (widget.remote != null) _RemoteCard(name: widget.remote!, onUnpair: widget.onUnpair),
           _FoldersCard(c: c, pickers: widget.pickers),
           _YoutubeCard(c: c, pickers: widget.pickers),
+          _InstagramCard(client: widget.client, openUrl: c.openUrl),
           _AgentsCard(c: c),
           if (c.agentNamed('ollama') != null) _OllamaCard(c: c),
           if (c.loaded) _DefaultsCard(c: c),
@@ -801,6 +803,7 @@ class _ModelFieldState extends State<_ModelField> {
     return SizedBox(
       width: 320,
       child: TextField(
+        key: ValueKey('model-$name'),
         controller: _text,
         focusNode: _focus,
         style: const TextStyle(fontFamily: Tokens.mono, fontSize: 12.5),
@@ -1067,4 +1070,307 @@ class _CutsCard extends StatelessWidget {
       ],
     );
   }
+}
+
+// ── Instagram ───────────────────────────────────────────────────────────────
+
+/// Connects each person's own Meta app: the Instagram token (no Facebook
+/// Page), or Facebook Login (app id + secret + a Graph API Explorer token,
+/// swapped for a Page token). The engine never sends a token back.
+class _InstagramCard extends StatefulWidget {
+  const _InstagramCard({required this.client, required this.openUrl});
+  final AutoEditClient client;
+  final Future<void> Function(String url) openUrl;
+
+  @override
+  State<_InstagramCard> createState() => _InstagramCardState();
+}
+
+class _InstagramCardState extends State<_InstagramCard> {
+  InstagramAccount? _a;
+  String? _error;
+  bool _busy = false;
+  String _method = 'instagram';
+  List<Map<String, Object?>>? _pages;
+  String? _page;
+  final _token = TextEditingController();
+  final _app = TextEditingController();
+  final _secret = TextEditingController();
+  final _userToken = TextEditingController();
+
+  AutoEditApi get _api => widget.client.api;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    for (final t in [_token, _app, _secret, _userToken]) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final a = await _api.instagramAccount();
+      if (mounted) setState(() => _a = a);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    }
+  }
+
+  Future<void> _run(Future<InstagramAccount> Function() call) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final a = await call();
+      _token.clear();
+      _secret.clear();
+      _userToken.clear();
+      setState(() {
+        _a = a;
+        _pages = null;
+      });
+    } on ApiException catch (e) {
+      // Facebook Login with several Pages: the 409 lists them; pick one.
+      final pages = e.isConflict && e.body != null ? (jsonDecode(e.body!) as Map)['pages'] : null;
+      setState(() {
+        if (pages is List) {
+          _pages = [for (final p in pages) (p as Map).cast<String, Object?>()];
+          _page = _pages!.first['id'] as String?;
+          _error = 'Mais de uma Página tem Instagram: escolha qual e clique em Conectar de novo.';
+        } else {
+          _error = errorText(e);
+        }
+      });
+    } catch (e) {
+      setState(() => _error = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _connectToken() => unawaited(_run(() => _api.instagramToken(InstagramTokenRequest(token: _token.text.trim()))));
+
+  void _connectFacebook() => unawaited(
+    _run(
+      () => _api.instagramFacebook(
+        InstagramFacebookRequest(
+          appId: _app.text.trim(),
+          appSecret: _secret.text.trim(),
+          userToken: _userToken.text.trim(),
+          pageId: _pages == null ? null : _page,
+        ),
+      ),
+    ),
+  );
+
+  void _docs(String url) => unawaited(widget.openUrl(url));
+
+  Widget _field(TextEditingController t, String label, {bool secret = false}) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 13, color: Tokens.dim)),
+        const SizedBox(height: 6),
+        TextField(
+          key: ValueKey('ig-$label'),
+          controller: t,
+          obscureText: secret,
+          autocorrect: false,
+          enableSuggestions: false,
+          style: const TextStyle(fontFamily: Tokens.mono, fontSize: 13),
+          decoration: fieldDecoration(),
+        ),
+      ],
+    ),
+  );
+
+  List<Widget> _instagramGuide() => [
+    _Step(1, [
+      const TextSpan(text: 'Deixe a conta profissional', style: _bold),
+      const TextSpan(text: ': no app do Instagram, Configurações → Tipo de conta e ferramentas → mudar pra '),
+      const TextSpan(text: 'Criador de conteúdo', style: _bold),
+      const TextSpan(text: ' (ou Empresa). '),
+      link('Como fazer', () => _docs('https://help.instagram.com/502981923235522')),
+    ]),
+    _Step(2, [
+      const TextSpan(text: 'Crie um app na Meta', style: _bold),
+      const TextSpan(text: ' com a sua conta do Facebook: escolha o caso de uso '),
+      const TextSpan(text: 'Gerenciar mensagens e conteúdo no Instagram', style: _bold),
+      const TextSpan(text: '. '),
+      link('Criar app', () => _docs('https://developers.facebook.com/apps/creation/')),
+    ]),
+    const _Step(3, [
+      TextSpan(text: 'Gere o token', style: _bold),
+      TextSpan(
+        text:
+            ': no app, Instagram → Configuração da API com login do Instagram → Gerar tokens de acesso. '
+            'Adicione a sua conta do Instagram, autorize e clique em ',
+      ),
+      TextSpan(text: 'Gerar token', style: _bold),
+      TextSpan(text: '.'),
+    ]),
+    const _Step(4, [
+      TextSpan(text: 'Cole o token aqui', style: _bold),
+      TextSpan(
+        text:
+            ' e conecte. Ele vale 60 dias e o Auto-Edit renova sozinho sempre que você usa '
+            '(se passar 60 dias sem usar, gere outro).',
+      ),
+    ]),
+  ];
+
+  List<Widget> _facebookGuide() => [
+    _Step(1, [
+      const TextSpan(text: 'Crie um app na Meta', style: _bold),
+      const TextSpan(text: ' com o caso de uso de Instagram pelo '),
+      const TextSpan(text: 'Facebook Login para Empresas', style: _bold),
+      const TextSpan(text: '. Em Configurações do app → Básico, copie o ID do app e a Chave secreta. '),
+      link('Meus apps', () => _docs('https://developers.facebook.com/apps/')),
+    ]),
+    _Step(2, [
+      const TextSpan(text: 'Gere um token', style: _bold),
+      const TextSpan(
+        text:
+            ' no Graph API Explorer: escolha o seu app, Token do usuário, e marque instagram_basic, '
+            'instagram_content_publish, pages_show_list, pages_read_engagement e business_management. '
+            'Clique em Gerar token. ',
+      ),
+      link('Abrir o Graph API Explorer', () => _docs('https://developers.facebook.com/tools/explorer/')),
+    ]),
+    const _Step(3, [
+      TextSpan(text: 'Cole os três aqui', style: _bold),
+      TextSpan(
+        text:
+            '. O Auto-Edit troca por um token da Página que não vence. A chave secreta só é usada nessa troca e '
+            'não fica salva.',
+      ),
+    ]),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _a;
+    final connected = a?.connected ?? false;
+    final (Color dot, String status) = a == null
+        ? (Tokens.faint, '—')
+        : a.needsReconnect
+        ? (Tokens.run, 'O token venceu: gere outro no painel da Meta e conecte de novo')
+        : connected
+        ? (
+            Tokens.ok,
+            a.method == 'facebook'
+                ? 'Conectado como @${a.username ?? '?'}${a.page != null ? ' (Página ${a.page})' : ''}'
+                : 'Conectado como @${a.username ?? '?'}'
+                      '${a.expiresAt != null ? ' · token renovado sozinho, vale até ${_day(a.expiresAt!)}' : ''}',
+          )
+        : (Tokens.faint, 'Nenhuma conta conectada');
+    return Panel(
+      title: 'Instagram',
+      subtitle: const Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: 'Publica o vídeo pronto como Reel, ou como '),
+            TextSpan(text: 'Reel de teste', style: _bold),
+            TextSpan(text: ' (aparece só pra quem não te segue).'),
+          ],
+        ),
+      ),
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(status, style: const TextStyle(fontSize: 13.5))),
+            if (connected || (a?.needsReconnect ?? false))
+              OutlinedButton(
+                onPressed: _busy ? null : () => unawaited(_run(_api.instagramDisconnect)),
+                child: const Text('Desconectar'),
+              ),
+          ],
+        ),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Notice(_error!)),
+        if (a != null && !connected) ...[
+          const SizedBox(height: 12),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'instagram', label: Text('Pelo Instagram')),
+              ButtonSegment(value: 'facebook', label: Text('Pelo Facebook (Página)')),
+            ],
+            selected: {_method},
+            onSelectionChanged: (v) => setState(() {
+              _method = v.first;
+              _error = null;
+            }),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _method == 'instagram'
+                ? 'O Instagram só aceita posts de um app registrado na Meta. Você cria o seu (é grátis, fica em modo '
+                      'de desenvolvimento e só a sua conta usa) e gera um token pra colar aqui.'
+                : 'Por aqui o vídeo sobe direto do seu computador (sem link temporário). Precisa do Instagram '
+                      'profissional ligado a uma Página do Facebook.',
+            style: const TextStyle(fontSize: 13, color: Tokens.dim, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          ...(_method == 'instagram' ? _instagramGuide() : _facebookGuide()),
+          const SizedBox(height: 6),
+          if (_method == 'instagram') ...[
+            _field(_token, 'Token do Instagram', secret: true),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(onPressed: _busy ? null : _connectToken, child: const Text('Conectar')),
+            ),
+          ] else ...[
+            _field(_app, 'ID do app'),
+            _field(_secret, 'Chave secreta do app', secret: true),
+            _field(_userToken, 'Token do Graph API Explorer', secret: true),
+            if (_pages != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: DropdownButtonFormField<String>(
+                  initialValue: _page,
+                  decoration: fieldDecoration(),
+                  dropdownColor: Tokens.panel,
+                  style: _dropdownText,
+                  items: [
+                    for (final p in _pages!)
+                      DropdownMenuItem(
+                        value: p['id'] as String?,
+                        child: Text('${p['name'] ?? p['id']} · @${p['username'] ?? '?'}'),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _page = v),
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(onPressed: _busy ? null : _connectFacebook, child: const Text('Conectar')),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// "2027-02-20T…" → "20/02/2027".
+String _day(String iso) {
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return iso;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year}';
 }
